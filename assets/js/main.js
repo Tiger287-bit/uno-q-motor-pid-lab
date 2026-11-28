@@ -1,57 +1,93 @@
 /*
- * @description         : Motor PID Lab 前端应用入口
- *                      : 负责应用初始化、模块启动及全局生命周期管理
+ * @description : Motor PID Lab 应用入口
+ *                负责模块初始化及运动控制生命周期管理
  */
 
-// =========================================
-// 1. 导入基础模块
-// =========================================
+import {
+
+    APP_CONFIG,
+
+    COMMUNICATION_CONFIG,
+
+    MCU_STATUS,
+
+    SAFETY_CONFIG,
+
+    ROUTE_CONFIG
+
+} from "./config.js";
 
 import {
-    initializeRouter
-} from "./core/router.js";
 
-import {
+    getState,
+
+    subscribe,
+
     setAppInitialized
+
 } from "./core/store.js";
 
 import {
+
+    initializeRouter
+
+} from "./core/router.js";
+
+import {
+
+    sendMessage,
+
+    isSocketConnected
+
+} from "./core/socket.js";
+
+import {
+
     initializeMCUService
+
 } from "./services/mcu-service.js";
 
 import {
+
     initializeConnectionPage
+
 } from "./pages/connection.js";
 
 import {
+
     initializeMotorPage
+
 } from "./pages/motor.js";
 
 import {
-    APP_CONFIG
-} from "./config.js";
+
+    initializePIDPage
+
+} from "./pages/pid.js";
 
 
-// =========================================
-// 2. 应用运行状态
-// =========================================
+// =====================================================
+// 1. 应用运行状态
+// =====================================================
 
 const appState = {
 
     initialized: false,
 
-    version: APP_CONFIG.version
+    heartbeatTimer: null,
+
+    currentRoute: null
 
 };
 
 
-// =========================================
-// 3. DOM 初始化检查
-// =========================================
+// =====================================================
+// 2. DOM 检查
+// =====================================================
 
 /*
- * @description         : 检查应用所需的 DOM 元素
- * @return              : true 表示正常，false 表示异常
+ * @description : 验证应用基础 DOM
+ * @return      : true 表示检查通过
  */
 
 function validateDOM() {
@@ -68,34 +104,31 @@ function validateDOM() {
 
     ];
 
-    for (const id of requiredElements) {
+    return requiredElements.every((id) => {
 
-        const element = document.getElementById(id);
-
-        if (!element) {
+        if (!document.getElementById(id)) {
 
             console.error(
-                `[PID Lab] Missing DOM element: #${id}`
+                `[PID Lab] Missing DOM element: ${id}`
             );
 
             return false;
 
         }
 
-    }
+        return true;
 
-    return true;
+    });
 
 }
 
 
-// =========================================
-// 4. 应用基础信息初始化
-// =========================================
+// =====================================================
+// 3. 应用信息初始化
+// =====================================================
 
 /*
- * @description         : 初始化应用基础信息
- * @return              : void，无返回值
+ * @description : 初始化网页标题及应用信息
  */
 
 function initializeAppInfo() {
@@ -103,24 +136,23 @@ function initializeAppInfo() {
     document.title =
         `${APP_CONFIG.name} | ${APP_CONFIG.platform}`;
 
-    const appRoot = document.getElementById("app");
+    const root = document.getElementById("app");
 
-    appRoot.dataset.appName = APP_CONFIG.name;
+    root.dataset.appName = APP_CONFIG.name;
 
-    appRoot.dataset.appVersion = APP_CONFIG.version;
+    root.dataset.appVersion = APP_CONFIG.version;
 
-    appRoot.dataset.platform = APP_CONFIG.platform;
+    root.dataset.platform = APP_CONFIG.platform;
 
 }
 
 
-// =========================================
-// 5. 全局异常监听
-// =========================================
+// =====================================================
+// 4. 全局异常处理
+// =====================================================
 
 /*
- * @description         : 注册全局 JavaScript 异常监听
- * @return              : void，无返回值
+ * @description : 注册前端全局异常监听
  */
 
 function initializeErrorHandler() {
@@ -128,204 +160,302 @@ function initializeErrorHandler() {
     window.addEventListener("error", (event) => {
 
         console.error(
-            "[PID Lab] Runtime Error:",
-            event.message,
-            event.filename,
-            event.lineno
+            "[PID Lab] Runtime error:",
+            event.message
         );
 
     });
 
-    window.addEventListener("unhandledrejection", (event) => {
+    window.addEventListener(
+        "unhandledrejection",
+        (event) => {
 
-        console.error(
-            "[PID Lab] Unhandled Promise Rejection:",
-            event.reason
+            console.error(
+                "[PID Lab] Promise rejection:",
+                event.reason
+            );
+
+        }
+    );
+
+}
+
+
+// =====================================================
+// 5. 运动控制页面检查
+// =====================================================
+
+/*
+ * @description : 检查页面是否允许持续运动控制
+ * @param route : 当前页面路由
+ * @return      : true 表示运动控制页面
+ */
+
+function isMotionPage(route) {
+
+    return [
+
+        ROUTE_CONFIG.MOTOR,
+
+        ROUTE_CONFIG.PID
+
+    ].includes(route);
+
+}
+
+
+// =====================================================
+// 6. 控制心跳
+// =====================================================
+
+/*
+ * @description : 向 Python 服务端发送控制心跳
+ */
+
+function sendMotionHeartbeat() {
+
+    if (
+
+        document.visibilityState !== "visible" ||
+
+        !isSocketConnected() ||
+
+        !isMotionPage(
+            getState().app.currentPage
+        ) ||
+
+        getState().connection.mcu.status !==
+            MCU_STATUS.CONNECTED
+
+    ) {
+
+        return;
+
+    }
+
+    try {
+
+        sendMessage({
+
+            version:
+                COMMUNICATION_CONFIG.socketio.protocolVersion,
+
+            type: "motion.heartbeat",
+
+            timestamp: Date.now(),
+
+            payload: {}
+
+        });
+
+    } catch (error) {
+
+        console.debug(
+            "[PID Lab] Heartbeat unavailable:",
+            error.message
         );
+
+    }
+
+}
+
+
+// =====================================================
+// 7. 释放运动控制权
+// =====================================================
+
+/*
+ * @description : 请求停止电机并释放客户端控制权
+ */
+
+function releaseMotionControl() {
+
+    if (!isSocketConnected()) {
+
+        return;
+
+    }
+
+    try {
+
+        sendMessage({
+
+            version:
+                COMMUNICATION_CONFIG.socketio.protocolVersion,
+
+            type: "motion.release",
+
+            timestamp: Date.now(),
+
+            payload: {}
+
+        });
+
+    } catch (error) {
+
+        console.warn(
+            "[PID Lab] Motion release failed:",
+            error.message
+        );
+
+    }
+
+}
+
+
+// =====================================================
+// 8. 运动安全初始化
+// =====================================================
+
+/*
+ * @description : 初始化控制心跳和页面生命周期监听
+ */
+
+function initializeMotionSafety() {
+
+    appState.currentRoute =
+        getState().app.currentPage;
+
+    appState.heartbeatTimer = window.setInterval(
+
+        sendMotionHeartbeat,
+
+        SAFETY_CONFIG.heartbeatInterval
+
+    );
+
+    // 离开当前控制页面时主动释放控制权
+
+    subscribe((state) => {
+
+        const nextRoute = state.app.currentPage;
+
+        const previousRoute = appState.currentRoute;
+
+        if (nextRoute === previousRoute) {
+
+            return;
+
+        }
+
+        appState.currentRoute = nextRoute;
+
+        if (isMotionPage(previousRoute)) {
+
+            releaseMotionControl();
+
+        }
 
     });
 
-}
+    // 网页进入后台时停止运动控制
 
+    document.addEventListener(
+        "visibilitychange",
+        () => {
 
-// =========================================
-// 6. 初始化前端基础模块
-// =========================================
+            if (document.visibilityState !== "visible") {
 
-/*
- * @description         : 初始化前端基础模块
- *                      : 必须先创建业务页面，再初始化路由
- * @return              : true 表示初始化成功
- */
+                releaseMotionControl();
 
-function initializeCoreModules() {
+            }
 
-    initializeErrorHandler();
-
-    // 首先创建 Motor 页面 DOM
-    // 避免用户直接通过 #motor 进入时路由找不到页面
-
-    const motorInitialized = initializeMotorPage();
-
-    if (!motorInitialized) {
-
-        console.error(
-            "[PID Lab] Motor Control initialization failed."
-        );
-
-        return false;
-
-    }
-
-    // 初始化路由
-    initializeRouter();
-
-    // 初始化 MCU 通信服务
-    initializeMCUService();
-
-    console.log(
-        "[PID Lab] Core modules initialized."
+        }
     );
 
-    return true;
+    // 网页关闭时尝试停止电机
 
-}
-
-
-// =========================================
-// 7. 初始化业务页面
-// =========================================
-
-/*
- * @description         : 初始化其他业务页面
- * @return              : true 表示初始化成功
- */
-
-function initializePages() {
-
-    // 初始化 Connection Lab
-    const connectionInitialized =
-        initializeConnectionPage();
-
-    if (!connectionInitialized) {
-
-        console.error(
-            "[PID Lab] Connection Lab initialization failed."
-        );
-
-        return false;
-
-    }
-
-    console.log(
-        "[PID Lab] Connection Lab initialized."
+    window.addEventListener(
+        "pagehide",
+        releaseMotionControl
     );
 
-    return true;
-
 }
 
 
-// =========================================
-// 8. 应用初始化
-// =========================================
+// =====================================================
+// 9. 应用初始化
+// =====================================================
 
 /*
- * @description         : 执行 Motor PID Lab 应用初始化
- * @return              : void，无返回值
+ * @description : 初始化前端全部业务模块
  */
 
 function initializeApplication() {
 
-    console.log("================================");
-
-    console.log(" MOTOR PID LAB");
-
-    console.log(" Application Initializing");
-
-    console.log("================================");
-
-    // 防止重复初始化
     if (appState.initialized) {
 
-        console.warn(
-            "[PID Lab] Application already initialized."
-        );
-
         return;
 
     }
 
-    // 检查页面 DOM
     if (!validateDOM()) {
 
-        console.error(
-            "[PID Lab] Application initialization failed."
-        );
-
         return;
 
     }
 
-    // 初始化应用信息
+    initializeErrorHandler();
+
     initializeAppInfo();
 
-    // 初始化前端基础模块
-    const coreInitialized = initializeCoreModules();
+    // 必须在路由初始化前创建动态页面
 
-    if (!coreInitialized) {
-
-        return;
-
-    }
-
-    // 初始化业务页面
-    const pagesInitialized = initializePages();
-
-    if (!pagesInitialized) {
+    if (!initializeMotorPage()) {
 
         console.error(
-            "[PID Lab] Application page initialization failed."
+            "[PID Lab] Motor page initialization failed."
         );
 
         return;
 
     }
 
-    // 更新全局应用状态
+    if (!initializePIDPage()) {
+
+        console.error(
+            "[PID Lab] PID page initialization failed."
+        );
+
+        return;
+
+    }
+
+    initializeRouter();
+
+    initializeMCUService();
+
+    if (!initializeConnectionPage()) {
+
+        console.error(
+            "[PID Lab] Connection page initialization failed."
+        );
+
+        return;
+
+    }
+
+    initializeMotionSafety();
+
     setAppInitialized(true);
 
     appState.initialized = true;
 
-    // 设置应用就绪状态
     document.documentElement.dataset.appReady = "true";
 
-    console.log("[PID Lab] DOM validated.");
-
-    console.log("[PID Lab] Router initialized.");
-
-    console.log("[PID Lab] MCU Service initialized.");
-
-    console.log("[PID Lab] Motor Control initialized.");
-
-    console.log("[PID Lab] Application initialized.");
-
     console.log(
-        `[PID Lab] Version: ${appState.version}`
+        `[PID Lab] v${APP_CONFIG.version} initialized.`
     );
-
-    console.log("================================");
 
 }
 
 
-// =========================================
-// 9. 前端启动入口
-// =========================================
+// =====================================================
+// 10. 应用启动
+// =====================================================
 
 /*
- * @description         : 等待 DOM 加载完成后启动应用
- * @return              : void，无返回值
+ * @description : 等待 DOM 加载后启动应用
  */
 
 function bootstrap() {
@@ -333,9 +463,13 @@ function bootstrap() {
     if (document.readyState === "loading") {
 
         document.addEventListener(
+
             "DOMContentLoaded",
+
             initializeApplication,
+
             { once: true }
+
         );
 
     } else {
@@ -345,10 +479,5 @@ function bootstrap() {
     }
 
 }
-
-
-// =========================================
-// 10. 启动前端应用
-// =========================================
 
 bootstrap();

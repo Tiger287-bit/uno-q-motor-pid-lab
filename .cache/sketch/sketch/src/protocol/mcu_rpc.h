@@ -5,26 +5,28 @@
 #include <Arduino.h>
 
 // =====================================================
-// 1. RPC 协议版本
+// 1. RPC 协议配置
 // =====================================================
 
-constexpr uint32_t MCU_RPC_VERSION = 2;
+constexpr uint32_t MCU_RPC_VERSION = 3;
+
+// 运动控制心跳超时时间
+constexpr uint32_t MCU_CONTROL_TIMEOUT_MS = 800;
 
 // =====================================================
 // 2. RPC 接口
 // =====================================================
 
 /*
- * @description         : 初始化 Arduino Router Bridge
- *                      : 注册电机、编码器及 PID RPC
- * @return              : true 表示初始化成功
+ * @description : 初始化 Arduino Router Bridge
+ *                注册电机、编码器、PID 及安全控制接口
+ * @return      : true 表示初始化成功
  */
 bool mcuRpcInit();
 
 /*
- * @description         : 执行 MCU 本地硬件安全检查
- *                      : 检查 nFAULT 并执行安全关闭
- * @return              : void，无返回值
+ * @description : 执行 MCU 本地安全检查
+ *                检查驱动器故障及控制心跳超时
  */
 void mcuRpcUpdate();
 

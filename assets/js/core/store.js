@@ -1,28 +1,29 @@
-
 /*
- * @description         : Motor PID Lab 全局状态管理模块
- *                      : 统一管理应用、通信、电机、编码器及 PID 状态
+ * @description : Motor PID Lab 全局状态管理
  */
 
-
 import {
+
     MCU_STATUS,
+
     MOTOR_CONFIG,
+
     MOTOR_LIST,
+
     PWM_CONFIG,
+
+    PID_CONFIG,
+
     CALIBRATION_CONFIG,
+
     ROUTE_CONFIG
+
 } from "../config.js";
 
 
-// =========================================
-// 1. 状态常量定义
-// =========================================
-
-/*
- * @description         : Socket.IO 连接状态定义
- * @return              : Socket.IO 状态常量
- */
+// =====================================================
+// 1. 状态定义
+// =====================================================
 
 export const SOCKET_STATUS = Object.freeze({
 
@@ -35,12 +36,6 @@ export const SOCKET_STATUS = Object.freeze({
     ERROR: "error"
 
 });
-
-
-/*
- * @description         : CPR 标定状态定义
- * @return              : 标定状态常量
- */
 
 export const CALIBRATION_STATUS = Object.freeze({
 
@@ -57,16 +52,14 @@ export const CALIBRATION_STATUS = Object.freeze({
 });
 
 
-// =========================================
-// 2. 内部辅助函数
-// =========================================
+// =====================================================
+// 2. 数据验证
+// =====================================================
 
 /*
- * @description         : 递归冻结对象，防止外部直接修改状态
- * @param - value       : 需要冻结的对象或数组
- * @return              : 冻结后的对象
+ * @description : 递归冻结状态对象
+ * @return      : 冻结后的对象
  */
-
 function deepFreeze(value) {
 
     if (
@@ -74,14 +67,12 @@ function deepFreeze(value) {
         typeof value !== "object" ||
         Object.isFrozen(value)
     ) {
+
         return value;
+
     }
 
-    Object.values(value).forEach((item) => {
-
-        deepFreeze(item);
-
-    });
+    Object.values(value).forEach(deepFreeze);
 
     return Object.freeze(value);
 
@@ -89,14 +80,14 @@ function deepFreeze(value) {
 
 
 /*
- * @description         : 验证电机编号是否有效
- * @param - motorId     : 电机编号 M1 或 M2
- * @return              : void，无返回值；无效时抛出异常
+ * @description : 验证电机编号
  */
-
 function validateMotorId(motorId) {
 
-    if (!Object.prototype.hasOwnProperty.call(MOTOR_CONFIG, motorId)) {
+    if (!Object.prototype.hasOwnProperty.call(
+        MOTOR_CONFIG,
+        motorId
+    )) {
 
         throw new Error(
             `[Store] Invalid motor ID: ${motorId}`
@@ -108,15 +99,14 @@ function validateMotorId(motorId) {
 
 
 /*
- * @description         : 验证数值是否为有效有限数字
- * @param - value       : 待验证数值
- * @param - fieldName   : 参数名称
- * @return              : void，无返回值；无效时抛出异常
+ * @description : 验证有限数值
  */
-
 function validateFiniteNumber(value, fieldName) {
 
-    if (typeof value !== "number" || !Number.isFinite(value)) {
+    if (
+        typeof value !== "number" ||
+        !Number.isFinite(value)
+    ) {
 
         throw new TypeError(
             `[Store] Invalid number: ${fieldName}`
@@ -128,19 +118,11 @@ function validateFiniteNumber(value, fieldName) {
 
 
 /*
- * @description         : 验证数值是否为整数或 null
- * @param - value       : 待验证数值
- * @param - fieldName   : 参数名称
- * @return              : void，无返回值
+ * @description : 验证整数或空值
  */
-
 function validateIntegerOrNull(value, fieldName) {
 
-    if (value === null) {
-        return;
-    }
-
-    if (!Number.isInteger(value)) {
+    if (value !== null && !Number.isInteger(value)) {
 
         throw new TypeError(
             `[Store] Invalid integer: ${fieldName}`
@@ -151,16 +133,53 @@ function validateIntegerOrNull(value, fieldName) {
 }
 
 
-// =========================================
-// 3. 初始电机状态
-// =========================================
+/*
+ * @description : 验证有符号 PWM
+ */
+function validateSignedPWM(value) {
+
+    if (
+        !Number.isInteger(value) ||
+        Math.abs(value) > PWM_CONFIG.max
+    ) {
+
+        throw new RangeError(
+            "[Store] Signed PWM out of range."
+        );
+
+    }
+
+}
+
 
 /*
- * @description         : 创建单个电机的初始状态
- * @param - motor       : 电机硬件配置
- * @return              : 电机初始状态对象
+ * @description : 验证对象类型
  */
+function validateObject(value, name) {
 
+    if (
+        value === null ||
+        typeof value !== "object" ||
+        Array.isArray(value)
+    ) {
+
+        throw new TypeError(
+            `[Store] Invalid object: ${name}`
+        );
+
+    }
+
+}
+
+
+// =====================================================
+// 3. 电机初始状态
+// =====================================================
+
+/*
+ * @description : 创建电机状态
+ * @return      : 电机状态对象
+ */
 function createMotorState(motor) {
 
     return {
@@ -173,22 +192,16 @@ function createMotorState(motor) {
 
         label: motor.label,
 
-        // 当前 PWM 输出
         pwm: 0,
 
-        // 编码器累计计数
         encoderCount: null,
 
-        // 编码器每秒计数
         cps: null,
 
-        // 实际转速
         rpm: null,
 
-        // 电机方向
         direction: "stopped",
 
-        // 电机运行状态
         enabled: false
 
     };
@@ -197,10 +210,9 @@ function createMotorState(motor) {
 
 
 /*
- * @description         : 创建左右轮统一初始状态
- * @return              : M1 和 M2 电机状态集合
+ * @description : 创建双轮初始状态
+ * @return      : 双轮状态集合
  */
-
 function createInitialMotors() {
 
     return Object.fromEntries(
@@ -218,38 +230,36 @@ function createInitialMotors() {
 }
 
 
-// =========================================
-// 4. 初始 PID 状态
-// =========================================
+// =====================================================
+// 4. PID 初始状态
+// =====================================================
 
 /*
- * @description         : 创建单个电机的 PID 初始状态
- * @param - motor       : 电机硬件配置
- * @return              : PID 初始状态对象
+ * @description : 创建指定电机 PID 状态
+ * @return      : PID 状态对象
  */
-
 function createPIDState(motor) {
 
     return {
 
         id: motor.id,
 
-        // PID 是否启用
         enabled: false,
 
-        // 目标转速 RPM
+        mode: "stop",
+
         targetRPM: 0,
 
-        // 比例系数
+        actualRPM: null,
+
+        errorRPM: null,
+
         kp: null,
 
-        // 积分系数
         ki: null,
 
-        // 微分系数
         kd: null,
 
-        // PID 输出 PWM
         outputPWM: 0
 
     };
@@ -258,10 +268,9 @@ function createPIDState(motor) {
 
 
 /*
- * @description         : 创建左右轮 PID 初始状态
- * @return              : 左右轮 PID 状态集合
+ * @description : 创建双轮 PID 初始状态
+ * @return      : 双轮 PID 状态集合
  */
-
 function createInitialPID() {
 
     return Object.fromEntries(
@@ -279,20 +288,18 @@ function createInitialPID() {
 }
 
 
-// =========================================
-// 5. 全局初始状态
-// =========================================
+// =====================================================
+// 5. 应用初始状态
+// =====================================================
 
 /*
- * @description         : 创建应用全局初始状态
- * @return              : 完整的应用状态对象
+ * @description : 创建全局初始状态
+ * @return      : 应用状态对象
  */
-
 function createInitialState() {
 
     return {
 
-        // 应用状态
         app: {
 
             initialized: false,
@@ -301,8 +308,6 @@ function createInitialState() {
 
         },
 
-
-        // 通信状态
         connection: {
 
             socketio: {
@@ -327,12 +332,10 @@ function createInitialState() {
 
         },
 
-
-        // 左右轮电机状态
         motors: createInitialMotors(),
 
+        // 保留旧实验页面兼容状态
 
-        // CPR 标定状态
         calibration: {
 
             status: CALIBRATION_STATUS.IDLE,
@@ -360,12 +363,8 @@ function createInitialState() {
 
         },
 
-
-        // 左右轮 PID 状态
         pid: createInitialPID(),
 
-
-        // 实时数据状态
         telemetry: {
 
             lastUpdatedAt: null,
@@ -379,44 +378,20 @@ function createInitialState() {
 }
 
 
-// =========================================
-// 6. Store 核心状态
-// =========================================
-
-/*
- * @description         : 保存全局状态及订阅者集合
- * @return              : 内部状态管理对象
- */
-
 let state = deepFreeze(createInitialState());
 
 const listeners = new Set();
 
 
-// =========================================
-// 7. 状态更新核心函数
-// =========================================
+// =====================================================
+// 6. Store 核心接口
+// =====================================================
 
 /*
- * @description         : 提交新的全局状态并通知所有订阅者
- * @param - updater     : 根据旧状态生成新状态的函数
- * @return              : void，无返回值
+ * @description : 向订阅者广播状态变化
  */
+function notifyListeners(previousState) {
 
-function updateState(updater) {
-
-    const previousState = state;
-
-    const nextState = updater(previousState);
-
-    if (nextState === previousState) {
-        return;
-    }
-
-    // 冻结新状态，防止外部直接修改
-    state = deepFreeze(nextState);
-
-    // 通知所有订阅者
     listeners.forEach((listener) => {
 
         try {
@@ -437,15 +412,32 @@ function updateState(updater) {
 }
 
 
-// =========================================
-// 8. 获取当前状态
-// =========================================
+/*
+ * @description : 更新全局状态
+ */
+function updateState(updater) {
+
+    const previousState = state;
+
+    const nextState = updater(previousState);
+
+    if (nextState === previousState) {
+
+        return;
+
+    }
+
+    state = deepFreeze(nextState);
+
+    notifyListeners(previousState);
+
+}
+
 
 /*
- * @description         : 获取当前全局状态快照
- * @return              : 当前只读状态对象
+ * @description : 获取当前全局状态
+ * @return      : 只读状态对象
  */
-
 export function getState() {
 
     return state;
@@ -453,16 +445,10 @@ export function getState() {
 }
 
 
-// =========================================
-// 9. 订阅状态变化
-// =========================================
-
 /*
- * @description         : 注册全局状态变化监听器
- * @param - listener    : 状态变化回调函数
- * @return              : 取消订阅的函数
+ * @description : 订阅全局状态变化
+ * @return      : 取消订阅函数
  */
-
 export function subscribe(listener) {
 
     if (typeof listener !== "function") {
@@ -475,7 +461,6 @@ export function subscribe(listener) {
 
     listeners.add(listener);
 
-    // 返回取消订阅函数
     return function unsubscribe() {
 
         listeners.delete(listener);
@@ -485,22 +470,19 @@ export function subscribe(listener) {
 }
 
 
-// =========================================
-// 10. 更新应用状态
-// =========================================
+// =====================================================
+// 7. 应用状态
+// =====================================================
 
 /*
- * @description         : 设置应用初始化状态
- * @param - initialized : 是否完成初始化
- * @return              : void，无返回值
+ * @description : 设置应用初始化状态
  */
-
 export function setAppInitialized(initialized) {
 
     if (typeof initialized !== "boolean") {
 
         throw new TypeError(
-            "[Store] initialized must be boolean."
+            "[Store] Invalid initialization state."
         );
 
     }
@@ -523,19 +505,14 @@ export function setAppInitialized(initialized) {
 
 
 /*
- * @description         : 更新当前页面
- * @param - page        : 页面路由名称
- * @return              : void，无返回值
+ * @description : 设置当前页面
  */
-
 export function setCurrentPage(page) {
 
-    const validRoutes = Object.values(ROUTE_CONFIG);
-
-    if (!validRoutes.includes(page)) {
+    if (!Object.values(ROUTE_CONFIG).includes(page)) {
 
         throw new Error(
-            `[Store] Invalid page route: ${page}`
+            `[Store] Invalid route: ${page}`
         );
 
     }
@@ -557,16 +534,13 @@ export function setCurrentPage(page) {
 }
 
 
-// =========================================
-// 11. 更新通信状态
-// =========================================
+// =====================================================
+// 8. 通信状态
+// =====================================================
 
 /*
- * @description         : 更新 Socket.IO 连接状态
- * @param - status      : Socket.IO 连接状态
- * @return              : void，无返回值
+ * @description : 更新 Socket.IO 状态
  */
-
 export function setSocketIOStatus(status) {
 
     if (!Object.values(SOCKET_STATUS).includes(status)) {
@@ -592,8 +566,11 @@ export function setSocketIOStatus(status) {
                 status,
 
                 lastConnectedAt:
+
                     status === SOCKET_STATUS.CONNECTED
+
                         ? Date.now()
+
                         : current.connection.socketio.lastConnectedAt
 
             }
@@ -606,11 +583,8 @@ export function setSocketIOStatus(status) {
 
 
 /*
- * @description         : 更新 MCU 连接状态
- * @param - status      : MCU 连接状态
- * @return              : void，无返回值
+ * @description : 更新 MCU 连接状态
  */
-
 export function setMCUStatus(status) {
 
     if (!Object.values(MCU_STATUS).includes(status)) {
@@ -645,13 +619,12 @@ export function setMCUStatus(status) {
 
 
 /*
- * @description         : 更新 Socket.IO 最近一次接收数据的时间
- * @param - timestamp   : 数据接收时间，默认当前时间
- * @return              : void，无返回值
+ * @description : 记录 Socket.IO 消息接收时间
  */
-
 export function markSocketIOMessageReceived(
+
     timestamp = Date.now()
+
 ) {
 
     validateFiniteNumber(timestamp, "timestamp");
@@ -680,11 +653,8 @@ export function markSocketIOMessageReceived(
 
 
 /*
- * @description         : 更新 MCU 最近一次心跳时间
- * @param - timestamp   : 心跳时间，默认当前时间
- * @return              : void，无返回值
+ * @description : 更新 MCU 心跳时间
  */
-
 export function setMCUHeartbeat(timestamp = Date.now()) {
 
     validateFiniteNumber(timestamp, "timestamp");
@@ -712,32 +682,20 @@ export function setMCUHeartbeat(timestamp = Date.now()) {
 }
 
 
-// =========================================
-// 12. 更新电机及编码器状态
-// =========================================
+// =====================================================
+// 9. 电机遥测状态
+// =====================================================
 
 /*
- * @description         : 更新指定电机的实时状态
- * @param - motorId     : 电机编号 M1 或 M2
- * @param - values      : 需要更新的电机数据
- * @return              : void，无返回值
+ * @description : 更新指定电机实时遥测
+ * @param motorId : M1 或 M2
+ * @param values  : 电机状态数据
  */
-
 export function setMotorTelemetry(motorId, values) {
 
     validateMotorId(motorId);
 
-    if (
-        values === null ||
-        typeof values !== "object" ||
-        Array.isArray(values)
-    ) {
-
-        throw new TypeError(
-            "[Store] Motor telemetry must be an object."
-        );
-
-    }
+    validateObject(values, "motor telemetry");
 
     const allowedFields = [
 
@@ -765,51 +723,65 @@ export function setMotorTelemetry(motorId, values) {
 
         }
 
-        if (key === "pwm") {
+        switch (key) {
 
-            if (
-                !Number.isInteger(value) ||
-                value < PWM_CONFIG.min ||
-                value > PWM_CONFIG.max
-            ) {
+            case "pwm":
 
-                throw new RangeError(
-                    "[Store] PWM out of range."
-                );
+                validateSignedPWM(value);
 
-            }
+                break;
 
-        } else if (key === "encoderCount") {
+            case "encoderCount":
 
-            validateIntegerOrNull(value, key);
+                validateIntegerOrNull(value, key);
 
-        } else if (key === "cps" || key === "rpm") {
+                break;
 
-            if (value !== null) {
-                validateFiniteNumber(value, key);
-            }
+            case "cps":
 
-        } else if (key === "direction") {
+            case "rpm":
 
-            if (
-                !["forward", "reverse", "stopped", "unknown"].includes(value)
-            ) {
+                if (value !== null) {
 
-                throw new Error(
-                    "[Store] Invalid motor direction."
-                );
+                    validateFiniteNumber(value, key);
 
-            }
+                }
 
-        } else if (key === "enabled") {
+                break;
 
-            if (typeof value !== "boolean") {
+            case "direction":
 
-                throw new TypeError(
-                    "[Store] enabled must be boolean."
-                );
+                if (![
 
-            }
+                    "forward",
+
+                    "reverse",
+
+                    "stopped",
+
+                    "unknown"
+
+                ].includes(value)) {
+
+                    throw new Error(
+                        "[Store] Invalid motor direction."
+                    );
+
+                }
+
+                break;
+
+            case "enabled":
+
+                if (typeof value !== "boolean") {
+
+                    throw new TypeError(
+                        "[Store] Invalid motor enabled state."
+                    );
+
+                }
+
+                break;
 
         }
 
@@ -837,7 +809,8 @@ export function setMotorTelemetry(motorId, values) {
 
             lastUpdatedAt: Date.now(),
 
-            sampleCount: current.telemetry.sampleCount + 1
+            sampleCount:
+                current.telemetry.sampleCount + 1
 
         }
 
@@ -846,29 +819,16 @@ export function setMotorTelemetry(motorId, values) {
 }
 
 
-// =========================================
-// 13. 更新 CPR 标定状态
-// =========================================
+// =====================================================
+// 10. 编码器实验状态兼容接口
+// =====================================================
 
 /*
- * @description         : 更新编码器 CPR 标定状态
- * @param - values      : 标定状态及结果数据
- * @return              : void，无返回值
+ * @description : 更新旧编码器实验页面状态
  */
-
 export function setCalibrationState(values) {
 
-    if (
-        values === null ||
-        typeof values !== "object" ||
-        Array.isArray(values)
-    ) {
-
-        throw new TypeError(
-            "[Store] Calibration state must be an object."
-        );
-
-    }
+    validateObject(values, "calibration state");
 
     const allowedFields = [
 
@@ -908,7 +868,9 @@ export function setCalibrationState(values) {
 
         if (key === "status") {
 
-            if (!Object.values(CALIBRATION_STATUS).includes(value)) {
+            if (!Object.values(
+                CALIBRATION_STATUS
+            ).includes(value)) {
 
                 throw new Error(
                     "[Store] Invalid calibration status."
@@ -919,7 +881,9 @@ export function setCalibrationState(values) {
         } else if (key === "motorId") {
 
             if (value !== null) {
+
                 validateMotorId(value);
+
             }
 
         } else if (key === "targetRevolutions") {
@@ -931,7 +895,7 @@ export function setCalibrationState(values) {
             ) {
 
                 throw new RangeError(
-                    "[Store] Invalid calibration revolutions."
+                    "[Store] Invalid revolutions."
                 );
 
             }
@@ -945,16 +909,20 @@ export function setCalibrationState(values) {
             ) {
 
                 throw new RangeError(
-                    "[Store] Calibration PWM out of range."
+                    "[Store] Invalid experiment PWM."
                 );
 
             }
 
-        } else if (
-            key === "startCount" ||
-            key === "endCount" ||
-            key === "deltaCount"
-        ) {
+        } else if ([
+
+            "startCount",
+
+            "endCount",
+
+            "deltaCount"
+
+        ].includes(key)) {
 
             validateIntegerOrNull(value, key);
 
@@ -967,25 +935,36 @@ export function setCalibrationState(values) {
                 if (value <= 0) {
 
                     throw new RangeError(
-                        "[Store] CPR must be greater than zero."
+                        "[Store] CPR must be positive."
                     );
 
                 }
 
             }
 
-        } else if (key === "startedAt" || key === "completedAt") {
+        } else if ([
+
+            "startedAt",
+
+            "completedAt"
+
+        ].includes(key)) {
 
             if (value !== null) {
+
                 validateFiniteNumber(value, key);
+
             }
 
         } else if (key === "error") {
 
-            if (value !== null && typeof value !== "string") {
+            if (
+                value !== null &&
+                typeof value !== "string"
+            ) {
 
                 throw new TypeError(
-                    "[Store] Calibration error must be a string or null."
+                    "[Store] Invalid error message."
                 );
 
             }
@@ -1011,38 +990,32 @@ export function setCalibrationState(values) {
 }
 
 
-// =========================================
-// 14. 更新 PID 状态
-// =========================================
+// =====================================================
+// 11. PID 状态
+// =====================================================
 
 /*
- * @description         : 更新指定电机的 PID 参数和运行状态
- * @param - motorId     : 电机编号 M1 或 M2
- * @param - values      : PID 参数及输出状态
- * @return              : void，无返回值
+ * @description : 更新指定电机 PID 实时状态
+ * @param motorId : 电机编号
+ * @param values  : PID 参数及运行状态
  */
-
 export function setPIDState(motorId, values) {
 
     validateMotorId(motorId);
 
-    if (
-        values === null ||
-        typeof values !== "object" ||
-        Array.isArray(values)
-    ) {
-
-        throw new TypeError(
-            "[Store] PID state must be an object."
-        );
-
-    }
+    validateObject(values, "PID state");
 
     const allowedFields = [
 
         "enabled",
 
+        "mode",
+
         "targetRPM",
+
+        "actualRPM",
+
+        "errorRPM",
 
         "kp",
 
@@ -1053,6 +1026,16 @@ export function setPIDState(motorId, values) {
         "outputPWM"
 
     ];
+
+    const gainLimits = {
+
+        kp: PID_CONFIG.maxKp,
+
+        ki: PID_CONFIG.maxKi,
+
+        kd: PID_CONFIG.maxKd
+
+    };
 
     for (const [key, value] of Object.entries(values)) {
 
@@ -1069,38 +1052,63 @@ export function setPIDState(motorId, values) {
             if (typeof value !== "boolean") {
 
                 throw new TypeError(
-                    "[Store] PID enabled must be boolean."
+                    "[Store] Invalid PID enabled state."
+                );
+
+            }
+
+        } else if (key === "mode") {
+
+            if (!["stop", "pwm", "pid"].includes(value)) {
+
+                throw new Error(
+                    "[Store] Invalid control mode."
                 );
 
             }
 
         } else if (key === "outputPWM") {
 
+            validateSignedPWM(value);
+
+        } else {
+
+            if (value === null) {
+
+                continue;
+
+            }
+
+            validateFiniteNumber(value, key);
+
             if (
-                !Number.isInteger(value) ||
-                value < PWM_CONFIG.min ||
-                value > PWM_CONFIG.max
+                key === "targetRPM" &&
+                (
+                    value < PID_CONFIG.minTargetRPM ||
+                    value > PID_CONFIG.maxTargetRPM
+                )
             ) {
 
                 throw new RangeError(
-                    "[Store] PID output PWM out of range."
+                    "[Store] Target RPM out of range."
                 );
 
             }
 
-        } else {
+            if (
+                Object.prototype.hasOwnProperty.call(
+                    gainLimits,
+                    key
+                ) &&
+                (
+                    value < 0 ||
+                    value > gainLimits[key]
+                )
+            ) {
 
-            if (value !== null) {
-
-                validateFiniteNumber(value, key);
-
-                if (value < 0) {
-
-                    throw new RangeError(
-                        `[Store] ${key} cannot be negative.`
-                    );
-
-                }
+                throw new RangeError(
+                    `[Store] ${key} out of range.`
+                );
 
             }
 
@@ -1131,37 +1139,19 @@ export function setPIDState(motorId, values) {
 }
 
 
-// =========================================
-// 15. 重置全局状态
-// =========================================
+// =====================================================
+// 12. Store 重置
+// =====================================================
 
 /*
- * @description         : 重置所有全局状态为初始值
- *                      : 仅用于应用重置或开发调试
- * @return              : void，无返回值
+ * @description : 重置全局状态
  */
-
 export function resetStore() {
 
     const previousState = state;
 
     state = deepFreeze(createInitialState());
 
-    listeners.forEach((listener) => {
-
-        try {
-
-            listener(state, previousState);
-
-        } catch (error) {
-
-            console.error(
-                "[Store] Subscriber error:",
-                error
-            );
-
-        }
-
-    });
+    notifyListeners(previousState);
 
 }

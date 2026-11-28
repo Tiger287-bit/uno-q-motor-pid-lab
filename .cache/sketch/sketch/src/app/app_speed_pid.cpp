@@ -8,7 +8,7 @@
 #include <math.h>
 
 // =====================================================
-// 1. 内部状态
+// 1. PID 内部状态
 // =====================================================
 
 namespace
@@ -18,34 +18,38 @@ struct MotorPidInternal
 {
     MotorSpeedState state;
 
-    float integral;
+    // 上一次速度误差，单位 mm/s
+    float previousError;
 
-    float previousActualRpm;
+    // 上一次实际速度
+    float previousActual;
 
+    // 滤波后的速度微分
     float filteredDerivative;
+
+    // 浮点 PWM 累计输出
+    float pwmOutput;
 };
 
-MotorPidInternal motorPid[MOTOR_COUNT];
+MotorPidInternal motorPid[MOTOR_COUNT] = {};
 
-int32_t previousEncoderCount[MOTOR_COUNT] = {0, 0};
+int32_t previousEncoderCount[MOTOR_COUNT] = {};
 
 uint32_t lastUpdateTime = 0;
 
 float lastSampleIntervalMs = 0.0f;
 
+bool encoderBaselineValid = false;
+
 bool initialized = false;
 
-
 // =====================================================
-// 2. 数值限幅
+// 2. 数值处理
 // =====================================================
 
 /*
- * @description         : 对浮点数进行范围限制
- * @param value         : 输入数值
- * @param minimum       : 最小值
- * @param maximum       : 最大值
- * @return              : 限幅后的数值
+ * @description : 浮点数限幅
+ * @return      : 限幅后的数值
  */
 float clampFloat(
     float value,
@@ -66,41 +70,112 @@ float clampFloat(
     return value;
 }
 
+/*
+ * @description : 将 RPM 转换为 mm/s
+ * @return      : 车轮线速度
+ */
+float rpmToMmps(float rpm)
+{
+    return rpm * RPM_TO_MMPS;
+}
+
+/*
+ * @description : 将 mm/s 转换为 RPM
+ * @return      : 电机输出轴转速
+ */
+float mmpsToRpm(float mmps)
+{
+    return mmps / RPM_TO_MMPS;
+}
+
+/*
+ * @description : 计算编码器计数增量
+ *                处理 32 位计数回绕
+ * @return      : 有符号计数增量
+ */
+int32_t calculateEncoderDelta(
+    int32_t current,
+    int32_t previous
+)
+{
+    uint32_t delta =
+        static_cast<uint32_t>(current) -
+        static_cast<uint32_t>(previous);
+
+    int64_t signedDelta = delta;
+
+    if (delta > 0x7FFFFFFFUL)
+    {
+        signedDelta -= 0x100000000LL;
+    }
+
+    return static_cast<int32_t>(signedDelta);
+}
 
 // =====================================================
-// 3. 清除 PID 内部状态
+// 3. PID 状态管理
 // =====================================================
 
 /*
- * @description         : 清除指定电机 PID 积分及微分状态
- * @param motor         : 电机编号
- * @return              : void，无返回值
+ * @description : 清除指定电机 PID 历史状态
+ * @param motor : 电机编号
  */
 void resetController(uint8_t motor)
 {
-    if (motor >= MOTOR_COUNT)
-    {
-        return;
-    }
+    MotorPidInternal &pid = motorPid[motor];
 
-    motorPid[motor].integral = 0.0f;
+    pid.previousError = 0.0f;
 
-    motorPid[motor].previousActualRpm =
-        motorPid[motor].state.actualRpm;
+    pid.previousActual = pid.state.actualMmps;
 
-    motorPid[motor].filteredDerivative = 0.0f;
+    pid.filteredDerivative = 0.0f;
+
+    pid.pwmOutput = 0.0f;
+}
+
+/*
+ * @description : 更新 RPM 和 mm/s 速度指标
+ * @param state : 电机速度状态
+ */
+void synchronizeSpeedState(MotorSpeedState &state)
+{
+    state.targetRpm = mmpsToRpm(
+        state.targetMmps
+    );
+
+    state.actualRpm = mmpsToRpm(
+        state.actualMmps
+    );
+
+    state.errorMmps =
+        state.mode == SpeedControlMode::PID
+        ? state.targetMmps - state.actualMmps
+        : 0.0f;
+
+    state.errorRpm = mmpsToRpm(
+        state.errorMmps
+    );
+}
+
+/*
+ * @description : 执行硬件安全关闭
+ */
+void safetyStop()
+{
+    appSpeedPidStopAll();
+
+    bspMotorDisable();
 }
 
 }
-
 
 // =====================================================
-// 4. 初始化 PID
+// 4. 初始化速度控制模块
 // =====================================================
 
 /*
- * @description         : 初始化双轮速度 PID 控制模块
- * @return              : true 表示初始化成功
+ * @description : 初始化编码器采样和双轮 PID
+ * @return      : true 表示初始化成功
  */
 bool appSpeedPidInit()
 {
@@ -117,23 +192,15 @@ bool appSpeedPidInit()
 
     for (uint8_t i = 0; i < MOTOR_COUNT; i++)
     {
-        motorPid[i].state.mode =
-            SpeedControlMode::STOP;
+        MotorPidInternal &pid = motorPid[i];
 
-        motorPid[i].state.targetRpm = 0.0f;
-        motorPid[i].state.actualRpm = 0.0f;
-        motorPid[i].state.errorRpm = 0.0f;
+        pid.state = {};
 
-        motorPid[i].state.pwm = 0;
+        pid.state.mode = SpeedControlMode::STOP;
 
-        motorPid[i].state.kp =
-            SPEED_PID_DEFAULT_KP;
-
-        motorPid[i].state.ki =
-            SPEED_PID_DEFAULT_KI;
-
-        motorPid[i].state.kd =
-            SPEED_PID_DEFAULT_KD;
+        pid.state.kp = SPEED_PID_DEFAULT_KP;
+        pid.state.ki = SPEED_PID_DEFAULT_KI;
+        pid.state.kd = SPEED_PID_DEFAULT_KD;
 
         resetController(i);
     }
@@ -142,25 +209,26 @@ bool appSpeedPidInit()
 
     lastSampleIntervalMs = 0.0f;
 
+    encoderBaselineValid = true;
+
     initialized = true;
 
     return true;
 }
 
-
 // =====================================================
-// 5. 设置目标速度
+// 5. 设置目标线速度
 // =====================================================
 
 /*
- * @description         : 设置指定电机目标转速
- * @param motor         : 0 为 M1，1 为 M2
- * @param targetRpm     : 目标转速，单位 RPM
- * @return              : true 表示设置成功
+ * @description : 设置指定电机闭环速度
+ * @param motor : 电机编号
+ * @param targetMmps : 目标速度，单位 mm/s
+ * @return      : true 表示设置成功
  */
-bool appSpeedPidSetTargetRPM(
+bool appSpeedPidSetTargetMMPS(
     uint8_t motor,
-    float targetRpm
+    float targetMmps
 )
 {
     if (!initialized || motor >= MOTOR_COUNT)
@@ -168,57 +236,100 @@ bool appSpeedPidSetTargetRPM(
         return false;
     }
 
-    if (!isfinite(targetRpm))
-    {
-        return false;
-    }
-
     if (
-        fabsf(targetRpm) >
-        SPEED_PID_MAX_TARGET_RPM
+        !isfinite(targetMmps) ||
+        fabsf(targetMmps) > SPEED_PID_MAX_TARGET_MMPS
     )
     {
         return false;
     }
 
-    // 设置目标速度前必须先使能驱动器
-    if (!bspMotorIsEnabled())
+    // 零速度直接进入停止模式
+    if (fabsf(targetMmps) < 0.001f)
+    {
+        appSpeedPidStop(motor);
+        return true;
+    }
+
+    if (
+        !bspMotorIsEnabled() ||
+        bspMotorFaultActive() ||
+        !encoderBaselineValid
+    )
     {
         return false;
     }
 
     MotorPidInternal &pid = motorPid[motor];
 
+    // 调试阶段禁止直接反向阶跃
+    if (
+        pid.state.mode == SpeedControlMode::PID &&
+        pid.state.targetMmps * targetMmps < 0.0f
+    )
+    {
+        return false;
+    }
+
+    // 切换控制模式时才清除历史状态
+    if (pid.state.mode != SpeedControlMode::PID)
+    {
+        resetController(motor);
+
+        pid.state.pwm = 0;
+
+        bspMotorSetPWM(motor, 0);
+    }
+
     pid.state.mode = SpeedControlMode::PID;
 
-    pid.state.targetRpm = targetRpm;
+    pid.state.targetMmps = targetMmps;
 
-    pid.state.errorRpm =
-        targetRpm - pid.state.actualRpm;
-
-    // 切换模式时先清除历史积分
-    resetController(motor);
-
-    // 清除此前的开环 PWM
-    pid.state.pwm = 0;
-
-    bspMotorSetPWM(motor, 0);
+    synchronizeSpeedState(pid.state);
 
     return true;
 }
 
-
 // =====================================================
-// 6. 设置 PID 参数
+// 6. RPM 兼容接口
 // =====================================================
 
 /*
- * @description         : 设置指定电机 PID 参数
- * @param motor         : 电机编号
- * @param kp            : 比例系数
- * @param ki            : 积分系数
- * @param kd            : 微分系数
- * @return              : true 表示设置成功
+ * @description : 设置指定电机目标转速
+ * @param motor : 电机编号
+ * @param targetRpm : 目标转速
+ * @return      : true 表示设置成功
+ */
+bool appSpeedPidSetTargetRPM(
+    uint8_t motor,
+    float targetRpm
+)
+{
+    if (
+        !isfinite(targetRpm) ||
+        fabsf(targetRpm) > SPEED_PID_MAX_TARGET_RPM
+    )
+    {
+        return false;
+    }
+
+    return appSpeedPidSetTargetMMPS(
+        motor,
+        rpmToMmps(targetRpm)
+    );
+}
+
+// =====================================================
+// 7. 设置 PID 参数
+// =====================================================
+
+/*
+ * @description : 在线更新 PID 参数
+ * @param motor : 电机编号
+ * @param kp    : 比例系数
+ * @param ki    : 积分系数
+ * @param kd    : 微分系数
+ * @return      : true 表示设置成功
  */
 bool appSpeedPidSetGains(
     uint8_t motor,
@@ -242,12 +353,9 @@ bool appSpeedPidSetGains(
     }
 
     if (
-        kp < 0.0f ||
-        kp > SPEED_PID_MAX_KP ||
-        ki < 0.0f ||
-        ki > SPEED_PID_MAX_KI ||
-        kd < 0.0f ||
-        kd > SPEED_PID_MAX_KD
+        kp < 0.0f || kp > SPEED_PID_MAX_KP ||
+        ki < 0.0f || ki > SPEED_PID_MAX_KI ||
+        kd < 0.0f || kd > SPEED_PID_MAX_KD
     )
     {
         return false;
@@ -259,21 +367,25 @@ bool appSpeedPidSetGains(
     pid.state.ki = ki;
     pid.state.kd = kd;
 
-    resetController(motor);
+    // 保持当前 PWM，重新建立误差及微分基准
+    pid.previousError = pid.state.errorMmps;
+
+    pid.previousActual = pid.state.actualMmps;
+
+    pid.filteredDerivative = 0.0f;
 
     return true;
 }
 
-
 // =====================================================
-// 7. 开环 PWM 模式
+// 8. 开环 PWM 控制
 // =====================================================
 
 /*
- * @description         : 设置指定电机开环 PWM
- * @param motor         : 电机编号
- * @param pwm           : 有符号 PWM
- * @return              : true 表示设置成功
+ * @description : 设置指定电机开环输出
+ * @param motor : 电机编号
+ * @param pwm   : 有符号 PWM
+ * @return      : true 表示设置成功
  */
 bool appSpeedPidSetOpenLoopPWM(
     uint8_t motor,
@@ -293,36 +405,45 @@ bool appSpeedPidSetOpenLoopPWM(
         return false;
     }
 
-    if (pwm != 0 && !bspMotorIsEnabled())
+    if (pwm == 0)
+    {
+        appSpeedPidStop(motor);
+        return true;
+    }
+
+    if (
+        !bspMotorIsEnabled() ||
+        bspMotorFaultActive() ||
+        !encoderBaselineValid
+    )
     {
         return false;
     }
 
     MotorPidInternal &pid = motorPid[motor];
 
-    pid.state.mode = SpeedControlMode::PWM;
-
-    pid.state.targetRpm = 0.0f;
-    pid.state.errorRpm = 0.0f;
-
     resetController(motor);
 
+    pid.state.mode = SpeedControlMode::PWM;
+
+    pid.state.targetMmps = 0.0f;
+
     pid.state.pwm = pwm;
+
+    synchronizeSpeedState(pid.state);
 
     bspMotorSetPWM(motor, pwm);
 
     return true;
 }
 
-
 // =====================================================
-// 8. 停止单轮
+// 9. 电机停止
 // =====================================================
 
 /*
- * @description         : 停止指定电机并清除 PID 状态
- * @param motor         : 电机编号
- * @return              : void，无返回值
+ * @description : 停止指定电机
+ * @param motor : 电机编号
  */
 void appSpeedPidStop(uint8_t motor)
 {
@@ -335,23 +456,19 @@ void appSpeedPidStop(uint8_t motor)
 
     pid.state.mode = SpeedControlMode::STOP;
 
-    pid.state.targetRpm = 0.0f;
-    pid.state.errorRpm = 0.0f;
+    pid.state.targetMmps = 0.0f;
+
     pid.state.pwm = 0;
 
     resetController(motor);
 
+    synchronizeSpeedState(pid.state);
+
     bspMotorSetPWM(motor, 0);
 }
 
-
-// =====================================================
-// 9. 停止双轮
-// =====================================================
-
 /*
- * @description         : 停止左右两个电机
- * @return              : void，无返回值
+ * @description : 停止双轮
  */
 void appSpeedPidStopAll()
 {
@@ -361,14 +478,138 @@ void appSpeedPidStopAll()
     }
 }
 
-
 // =====================================================
-// 10. PID 实时计算
+// 10. 编码器速度计算
 // =====================================================
 
 /*
- * @description         : 更新双轮实际转速并执行 PID 控制
- * @return              : void，无返回值
+ * @description : 更新指定电机实际速度
+ * @param motor : 电机编号
+ * @param deltaCount : 编码器计数增量
+ * @param dt    : 实际采样时间，单位 s
+ */
+static void updateMotorSpeed(
+    uint8_t motor,
+    int32_t deltaCount,
+    float dt
+)
+{
+    MotorSpeedState &state = motorPid[motor].state;
+
+    // 编码器增量直接转换为 mm/s
+    float rawSpeed =
+        static_cast<float>(deltaCount) *
+        ENCODER_DISTANCE_MM / dt;
+
+    // 一阶低通滤波
+    state.actualMmps +=
+        SPEED_PID_FILTER_ALPHA *
+        (rawSpeed - state.actualMmps);
+
+    synchronizeSpeedState(state);
+}
+
+// =====================================================
+// 11. 增量式速度 PID
+// =====================================================
+
+/*
+ * @description : 执行增量式速度 PID
+ * @param motor : 电机编号
+ * @param dt    : 实际控制周期，单位 s
+ */
+static void calculateIncrementalPID(
+    uint8_t motor,
+    float dt
+)
+{
+    MotorPidInternal &pid = motorPid[motor];
+
+    MotorSpeedState &state = pid.state;
+
+    if (state.mode != SpeedControlMode::PID)
+    {
+        return;
+    }
+
+    float error = state.errorMmps;
+
+    // 比例增量
+    float deltaP =
+        state.kp *
+        (error - pid.previousError) /
+        RPM_TO_MMPS;
+
+    // 积分增量
+    float deltaI =
+        state.ki *
+        error *
+        dt /
+        RPM_TO_MMPS;
+
+    // 测量值微分，避免目标速度阶跃产生微分冲击
+    float derivative =
+        (state.actualMmps - pid.previousActual) / dt;
+
+    float previousDerivative = pid.filteredDerivative;
+
+    pid.filteredDerivative +=
+        SPEED_PID_DERIVATIVE_ALPHA *
+        (derivative - pid.filteredDerivative);
+
+    // 微分增量
+    float deltaD =
+        -state.kd *
+        (pid.filteredDerivative - previousDerivative) /
+        RPM_TO_MMPS;
+
+    // 增量式 PID 输出
+    float output =
+        pid.pwmOutput +
+        deltaP +
+        deltaI +
+        deltaD;
+
+    // 当前阶段禁止 PID 自动反向制动
+    float minimum =
+        state.targetMmps > 0.0f
+        ? 0.0f
+        : -SPEED_PID_PWM_LIMIT;
+
+    float maximum =
+        state.targetMmps > 0.0f
+        ? SPEED_PID_PWM_LIMIT
+        : 0.0f;
+
+    // 对累计输出限幅，防止无限累积
+    pid.pwmOutput = clampFloat(
+        output,
+        minimum,
+        maximum
+    );
+
+    state.pwm = static_cast<int16_t>(
+        lroundf(pid.pwmOutput)
+    );
+
+    // 保存本次控制状态
+    pid.previousError = error;
+
+    pid.previousActual = state.actualMmps;
+
+    // 输出电机 PWM
+    bspMotorSetPWM(
+        motor,
+        state.pwm
+    );
+}
+
+// =====================================================
+// 12. 周期性更新
+// =====================================================
+
+/*
+ * @description : 按周期更新编码器及速度控制
  */
 void appSpeedPidUpdate()
 {
@@ -382,185 +623,99 @@ void appSpeedPidUpdate()
     uint32_t elapsedUs =
         currentTime - lastUpdateTime;
 
-    // 按固定控制周期执行
     if (elapsedUs < SPEED_PID_INTERVAL_US)
-    {
-        return;
-    }
-
-    float dt = elapsedUs / 1000000.0f;
-
-    if (dt <= 0.0f)
     {
         return;
     }
 
     lastUpdateTime = currentTime;
 
+    float dt = elapsedUs / 1000000.0f;
+
     lastSampleIntervalMs = dt * 1000.0f;
 
-    // 原子读取双轮编码器
-    int32_t currentCount[MOTOR_COUNT];
+    int32_t currentCount[MOTOR_COUNT] = {};
 
-    if (
-        !bspEncoderGetCounts(
-            currentCount[0],
-            currentCount[1]
-        )
-    )
+    if (!bspEncoderGetCounts(
+        currentCount[0],
+        currentCount[1]
+    ))
     {
-        appSpeedPidStopAll();
+        encoderBaselineValid = false;
+
+        safetyStop();
+
         return;
     }
 
-    // 分别计算左右轮
+    // 编码器异常恢复后重新建立采样基准
+    if (!encoderBaselineValid)
+    {
+        for (uint8_t i = 0; i < MOTOR_COUNT; i++)
+        {
+            previousEncoderCount[i] = currentCount[i];
+        }
+
+        encoderBaselineValid = true;
+
+        return;
+    }
+
+    // 更新左右轮实际速度
     for (uint8_t i = 0; i < MOTOR_COUNT; i++)
     {
-        MotorPidInternal &pid = motorPid[i];
-
-        // 获取本次编码器增量
-        int32_t deltaCount =
-            currentCount[i] -
-            previousEncoderCount[i];
-
-        previousEncoderCount[i] =
-            currentCount[i];
-
-        // 计算实际转速
-        float actualRpm =
-            static_cast<float>(deltaCount) *
-            60.0f /
-            (static_cast<float>(ENCODER_CPR) * dt);
-
-        pid.state.actualRpm = actualRpm;
-
-        // 非闭环模式不执行 PID
-        if (pid.state.mode != SpeedControlMode::PID)
-        {
-            pid.state.errorRpm = 0.0f;
-
-            pid.previousActualRpm = actualRpm;
-
-            continue;
-        }
-
-        // 驱动器关闭时禁止输出
-        if (!bspMotorIsEnabled())
-        {
-            pid.integral = 0.0f;
-
-            pid.state.pwm = 0;
-
-            bspMotorSetPWM(i, 0);
-
-            pid.previousActualRpm = actualRpm;
-
-            continue;
-        }
-
-        float targetRpm =
-            pid.state.targetRpm;
-
-        // 零目标速度直接停止，不进行反向制动
-        if (fabsf(targetRpm) < 0.001f)
-        {
-            pid.state.errorRpm = 0.0f;
-
-            pid.integral = 0.0f;
-
-            pid.state.pwm = 0;
-
-            bspMotorSetPWM(i, 0);
-
-            pid.previousActualRpm = actualRpm;
-
-            continue;
-        }
-
-        // 计算速度误差
-        float error =
-            targetRpm - actualRpm;
-
-        pid.state.errorRpm = error;
-
-        // 微分项采用测量值微分，避免目标阶跃冲击
-        float derivative =
-            (actualRpm - pid.previousActualRpm) / dt;
-
-        // 微分低通滤波
-        pid.filteredDerivative +=
-            SPEED_PID_DERIVATIVE_ALPHA *
-            (derivative - pid.filteredDerivative);
-
-        // 计算候选积分
-        float candidateIntegral =
-            pid.integral +
-            pid.state.ki * error * dt;
-
-        candidateIntegral = clampFloat(
-            candidateIntegral,
-            -SPEED_PID_MAX_INTEGRAL,
-            SPEED_PID_MAX_INTEGRAL
+        int32_t deltaCount = calculateEncoderDelta(
+            currentCount[i],
+            previousEncoderCount[i]
         );
 
-        // 未限幅 PID 输出
-        float unsaturatedOutput =
-            pid.state.kp * error +
-            candidateIntegral -
-            pid.state.kd * pid.filteredDerivative;
+        previousEncoderCount[i] = currentCount[i];
 
-        // 抗积分饱和
-        bool saturatedInErrorDirection =
-            (
-                unsaturatedOutput > MOTOR_PWM_MAX &&
-                error > 0.0f
-            ) ||
-            (
-                unsaturatedOutput < -MOTOR_PWM_MAX &&
-                error < 0.0f
-            );
-
-        if (!saturatedInErrorDirection)
-        {
-            pid.integral = candidateIntegral;
-        }
-
-        // 重新计算 PID 输出
-        float output =
-            pid.state.kp * error +
-            pid.integral -
-            pid.state.kd * pid.filteredDerivative;
-
-        // PWM 限幅
-        output = clampFloat(
-            output,
-            -MOTOR_PWM_MAX,
-            MOTOR_PWM_MAX
+        updateMotorSpeed(
+            i,
+            deltaCount,
+            dt
         );
+    }
 
-        int16_t pwm =
-            static_cast<int16_t>(lroundf(output));
+    // 控制周期异常时执行安全关闭
+    if (elapsedUs > SPEED_PID_MAX_INTERVAL_US)
+    {
+        safetyStop();
 
-        // 更新状态
-        pid.state.pwm = pwm;
+        return;
+    }
 
-        pid.previousActualRpm = actualRpm;
+    if (bspMotorFaultActive())
+    {
+        safetyStop();
 
-        // 输出到电机驱动器
-        bspMotorSetPWM(i, pwm);
+        return;
+    }
+
+    if (!bspMotorIsEnabled())
+    {
+        appSpeedPidStopAll();
+
+        return;
+    }
+
+    // 执行双轮独立增量式 PID
+    for (uint8_t i = 0; i < MOTOR_COUNT; i++)
+    {
+        calculateIncrementalPID(i, dt);
     }
 }
 
-
 // =====================================================
-// 11. 获取单轮状态
+// 13. 获取电机状态
 // =====================================================
 
 /*
- * @description         : 获取指定电机速度状态
- * @param motor         : 电机编号
- * @param state         : 输出状态
- * @return              : true 表示读取成功
+ * @description : 获取指定电机状态
+ * @param motor : 电机编号
+ * @param state : 输出状态
+ * @return      : true 表示读取成功
  */
 bool appSpeedPidGetState(
     uint8_t motor,
@@ -577,19 +732,14 @@ bool appSpeedPidGetState(
     return true;
 }
 
-
 // =====================================================
-// 12. 获取双轮状态
+// 14. RPC 速度状态
 // =====================================================
 
 /*
- * @description         : 获取双轮速度状态 CSV
- * @return              : 速度状态字符串
- *
- * 格式：
- * sample_ms,
- * M1_mode,target,actual,error,pwm,kp,ki,kd,
- * M2_mode,target,actual,error,pwm,kp,ki,kd
+ * @description : 获取双轮速度状态
+ *                保持原有 17 字段 CSV 格式
+ * @return      : CSV 状态字符串
  */
 String appSpeedPidGetSnapshot()
 {
@@ -597,64 +747,49 @@ String appSpeedPidGetSnapshot()
 
     payload.reserve(256);
 
-    payload += String(
-        lastSampleIntervalMs,
-        3
-    );
+    payload += String(lastSampleIntervalMs, 3);
 
     for (uint8_t i = 0; i < MOTOR_COUNT; i++)
     {
-        const MotorSpeedState &state =
-            motorPid[i].state;
+        const MotorSpeedState &state = motorPid[i].state;
 
         payload += ",";
-
-        payload += String(
-            static_cast<uint8_t>(state.mode)
-        );
+        payload += String(static_cast<uint8_t>(state.mode));
 
         payload += ",";
-
         payload += String(state.targetRpm, 3);
 
         payload += ",";
-
         payload += String(state.actualRpm, 3);
 
         payload += ",";
-
         payload += String(state.errorRpm, 3);
 
         payload += ",";
-
         payload += String(state.pwm);
 
         payload += ",";
-
         payload += String(state.kp, 3);
 
         payload += ",";
-
         payload += String(state.ki, 3);
 
         payload += ",";
-
         payload += String(state.kd, 3);
     }
 
     return payload;
 }
 
-
 // =====================================================
-// 13. 模块状态
+// 15. 模块状态
 // =====================================================
 
 /*
- * @description         : 查询速度 PID 模块是否初始化
- * @return              : true 表示已经初始化
+ * @description : 查询速度控制模块是否就绪
+ * @return      : true 表示已初始化
  */
 bool appSpeedPidIsReady()
 {
-    return initialized;
+    return initialized && encoderBaselineValid;
 }

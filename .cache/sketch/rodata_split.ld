@@ -78,6 +78,7 @@ SECTIONS
     .llext.rodata.noreloc : {
         *(.rodata.CSWTCH.20)
         *(.rodata._Z22appSpeedPidGetSnapshotv.str1.1)
+        *(.rodata._ZL19rpcGetSpeedSnapshotv.str1.1)
         *(.rodata._ZL21rpcGetEncoderSnapshotv.str1.1)
         *(.rodata._ZN10RpcDecoderILj1024EE12get_responseIN7arduino7msgpack6object5nil_tEEEbjRT_R8RpcError.str1.1)
         *(.rodata._ZN10RpcDecoderILj1024EE12get_responseIbEEbjRT_R8RpcError.str1.1)
@@ -85,6 +86,7 @@ SECTIONS
         *(.rodata._ZN11BridgeClass12provide_safeIRFjvEEEbRKN7arduino6StringEOT_.str1.1)
         *(.rodata._ZN11BridgeClass5beginEm.str1.1)
         *(.rodata._ZN12_GLOBAL__N_1L12encoderTableE)
+        *(.rodata._ZN12_GLOBAL__N_1L13RPC_KEEPALIVEE)
         *(.rodata._ZN12_GLOBAL__N_1L14RPC_MOTOR_STOPE)
         *(.rodata._ZN12_GLOBAL__N_1L15RPC_MOTOR_STATEE)
         *(.rodata._ZN12_GLOBAL__N_1L16RPC_MOTOR_ENABLEE)
