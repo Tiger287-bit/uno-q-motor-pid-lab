@@ -14,8 +14,6 @@ import {
 
     PID_CONFIG,
 
-    CALIBRATION_CONFIG,
-
     ROUTE_CONFIG
 
 } from "../config.js";
@@ -36,21 +34,6 @@ export const SOCKET_STATUS = Object.freeze({
     ERROR: "error"
 
 });
-
-export const CALIBRATION_STATUS = Object.freeze({
-
-    IDLE: "idle",
-
-    RUNNING: "running",
-
-    COMPLETED: "completed",
-
-    CANCELLED: "cancelled",
-
-    ERROR: "error"
-
-});
-
 
 // =====================================================
 // 2. 数据验证
@@ -333,35 +316,6 @@ function createInitialState() {
         },
 
         motors: createInitialMotors(),
-
-        // 保留旧实验页面兼容状态
-
-        calibration: {
-
-            status: CALIBRATION_STATUS.IDLE,
-
-            motorId: null,
-
-            targetRevolutions:
-                CALIBRATION_CONFIG.defaultRevolutions,
-
-            pwm: CALIBRATION_CONFIG.defaultPWM,
-
-            startCount: null,
-
-            endCount: null,
-
-            deltaCount: null,
-
-            measuredCPR: null,
-
-            startedAt: null,
-
-            completedAt: null,
-
-            error: null
-
-        },
 
         pid: createInitialPID(),
 
@@ -820,178 +774,7 @@ export function setMotorTelemetry(motorId, values) {
 
 
 // =====================================================
-// 10. 编码器实验状态兼容接口
-// =====================================================
-
-/*
- * @description : 更新旧编码器实验页面状态
- */
-export function setCalibrationState(values) {
-
-    validateObject(values, "calibration state");
-
-    const allowedFields = [
-
-        "status",
-
-        "motorId",
-
-        "targetRevolutions",
-
-        "pwm",
-
-        "startCount",
-
-        "endCount",
-
-        "deltaCount",
-
-        "measuredCPR",
-
-        "startedAt",
-
-        "completedAt",
-
-        "error"
-
-    ];
-
-    for (const [key, value] of Object.entries(values)) {
-
-        if (!allowedFields.includes(key)) {
-
-            throw new Error(
-                `[Store] Unsupported calibration field: ${key}`
-            );
-
-        }
-
-        if (key === "status") {
-
-            if (!Object.values(
-                CALIBRATION_STATUS
-            ).includes(value)) {
-
-                throw new Error(
-                    "[Store] Invalid calibration status."
-                );
-
-            }
-
-        } else if (key === "motorId") {
-
-            if (value !== null) {
-
-                validateMotorId(value);
-
-            }
-
-        } else if (key === "targetRevolutions") {
-
-            if (
-                !Number.isInteger(value) ||
-                value < CALIBRATION_CONFIG.minRevolutions ||
-                value > CALIBRATION_CONFIG.maxRevolutions
-            ) {
-
-                throw new RangeError(
-                    "[Store] Invalid revolutions."
-                );
-
-            }
-
-        } else if (key === "pwm") {
-
-            if (
-                !Number.isInteger(value) ||
-                value < PWM_CONFIG.min ||
-                value > PWM_CONFIG.max
-            ) {
-
-                throw new RangeError(
-                    "[Store] Invalid experiment PWM."
-                );
-
-            }
-
-        } else if ([
-
-            "startCount",
-
-            "endCount",
-
-            "deltaCount"
-
-        ].includes(key)) {
-
-            validateIntegerOrNull(value, key);
-
-        } else if (key === "measuredCPR") {
-
-            if (value !== null) {
-
-                validateFiniteNumber(value, key);
-
-                if (value <= 0) {
-
-                    throw new RangeError(
-                        "[Store] CPR must be positive."
-                    );
-
-                }
-
-            }
-
-        } else if ([
-
-            "startedAt",
-
-            "completedAt"
-
-        ].includes(key)) {
-
-            if (value !== null) {
-
-                validateFiniteNumber(value, key);
-
-            }
-
-        } else if (key === "error") {
-
-            if (
-                value !== null &&
-                typeof value !== "string"
-            ) {
-
-                throw new TypeError(
-                    "[Store] Invalid error message."
-                );
-
-            }
-
-        }
-
-    }
-
-    updateState((current) => ({
-
-        ...current,
-
-        calibration: {
-
-            ...current.calibration,
-
-            ...values
-
-        }
-
-    }));
-
-}
-
-
-// =====================================================
-// 11. PID 状态
+// 10. PID 状态
 // =====================================================
 
 /*
@@ -1140,7 +923,7 @@ export function setPIDState(motorId, values) {
 
 
 // =====================================================
-// 12. Store 重置
+// 11. Store 重置
 // =====================================================
 
 /*

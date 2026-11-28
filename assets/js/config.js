@@ -246,26 +246,8 @@ export const SAFETY_CONFIG = Object.freeze({
 
 
 // =====================================================
-// 9. 编码器实验页面兼容配置
 // =====================================================
-
-export const CALIBRATION_CONFIG = Object.freeze({
-
-    defaultRevolutions: 20,
-
-    minRevolutions: 1,
-
-    maxRevolutions: 500,
-
-    timeout: 60000,
-
-    defaultPWM: 64
-
-});
-
-
-// =====================================================
-// 10. 遥测配置
+// 9. 遥测配置
 // =====================================================
 
 export const TELEMETRY_CONFIG = Object.freeze({
@@ -280,7 +262,7 @@ export const TELEMETRY_CONFIG = Object.freeze({
 
 
 // =====================================================
-// 11. 页面路由
+// 10. 页面路由
 // =====================================================
 
 export const ROUTE_CONFIG = Object.freeze({
@@ -288,8 +270,6 @@ export const ROUTE_CONFIG = Object.freeze({
     DASHBOARD: "dashboard",
 
     MOTOR: "motor",
-
-    CALIBRATION: "calibration",
 
     PID: "pid",
 

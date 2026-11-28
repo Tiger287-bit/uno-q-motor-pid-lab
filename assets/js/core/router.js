@@ -33,11 +33,6 @@ const ROUTE_META = Object.freeze({
         title: "电机控制"
     },
 
-    [ROUTE_CONFIG.CALIBRATION]: {
-        eyebrow: "ENCODER",
-        title: "编码器标定"
-    },
-
     [ROUTE_CONFIG.PID]: {
         eyebrow: "CONTROL SYSTEM",
         title: "PID 调试"
