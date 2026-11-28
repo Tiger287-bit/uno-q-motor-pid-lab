@@ -7,8 +7,8 @@
 // 1. RPC 协议配置
 // =====================================================
 
-// V4：原生 mm/s 速度接口及双单位遥测
-constexpr uint32_t MCU_RPC_VERSION = 4;
+// V5：增加死区前馈参数读取及设置接口
+constexpr uint32_t MCU_RPC_VERSION = 5;
 
 // 运动控制心跳超时时间，单位 ms
 constexpr uint32_t MCU_CONTROL_TIMEOUT_MS = 800;
@@ -19,7 +19,6 @@ constexpr uint32_t MCU_CONTROL_TIMEOUT_MS = 800;
 
 /*
  * @description : 初始化 Arduino Router Bridge
- *                注册电机、编码器及 PID 控制接口
  * @return      : true 表示初始化成功
  */
 bool mcuRpcInit();

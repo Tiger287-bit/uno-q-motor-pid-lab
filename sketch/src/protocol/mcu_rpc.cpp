@@ -43,20 +43,25 @@ constexpr char RPC_MOTOR_STOP[] =
 constexpr char RPC_MOTOR_STOP_ALL[] =
     "motor_pid_lab_motor_stop_all";
 
-// 保留 RPM 兼容接口
 constexpr char RPC_SPEED_SET_TARGET[] =
     "motor_pid_lab_set_speed_target";
 
-// 原生 mm/s 速度接口
 constexpr char RPC_SPEED_SET_TARGET_MMPS[] =
     "motor_pid_lab_set_speed_target_mmps";
 
 constexpr char RPC_SPEED_SET_PID[] =
     "motor_pid_lab_set_speed_pid";
 
-// V4 双单位速度快照
+// 保留 V4 快照名称及 23 字段格式
 constexpr char RPC_SPEED_SNAPSHOT[] =
     "motor_pid_lab_get_speed_snapshot_v4";
+
+// 死区前馈接口
+constexpr char RPC_DEADZONE_GET[] =
+    "motor_pid_lab_get_deadzone_feedforward";
+
+constexpr char RPC_DEADZONE_SET[] =
+    "motor_pid_lab_set_deadzone_feedforward";
 
 constexpr char RPC_KEEPALIVE[] =
     "motor_pid_lab_keepalive";
@@ -135,12 +140,12 @@ static uint32_t rpcGetProtocolVersion()
 }
 
 // =====================================================
-// 4. 编码器状态
+// 4. 编码器及电机状态
 // =====================================================
 
 /*
  * @description : 获取双轮累计编码器计数
- * @return      : [ready, m1_count, m2_count]
+ * @return      : ready、M1、M2
  */
 static MsgPack::arr_t<int32_t> rpcGetEncoderCounts()
 {
@@ -161,7 +166,7 @@ static MsgPack::arr_t<int32_t> rpcGetEncoderCounts()
 
 /*
  * @description : 获取驱动器及双轮 PWM 状态
- * @return      : [enabled, fault, m1_pwm, m2_pwm]
+ * @return      : enabled、fault、M1 PWM、M2 PWM
  */
 static MsgPack::arr_t<int32_t> rpcGetMotorState()
 {
@@ -276,7 +281,7 @@ static uint8_t rpcMotorEnable()
 
 /*
  * @description : 关闭驱动器
- * @return      : 1 表示执行成功
+ * @return      : 1 表示成功
  */
 static uint8_t rpcMotorDisable()
 {
@@ -370,7 +375,7 @@ static uint8_t rpcMotorStop(uint8_t motor)
 
 /*
  * @description : 停止全部电机
- * @return      : 1 表示执行成功
+ * @return      : 1 表示成功
  */
 static uint8_t rpcMotorStopAll()
 {
@@ -385,9 +390,9 @@ static uint8_t rpcMotorStopAll()
 
 /*
  * @description : 设置目标线速度
- * @param motor : 电机编号
+ * @param motor      : 电机编号
  * @param targetMmps : 目标速度，单位 mm/s
- * @return      : 1 表示成功，0 表示失败
+ * @return           : 1 表示成功，0 表示失败
  */
 static uint8_t rpcSetSpeedTargetMMPS(
     uint8_t motor,
@@ -422,10 +427,10 @@ static uint8_t rpcSetSpeedTargetMMPS(
 }
 
 /*
- * @description : 设置目标转速，兼容旧接口
- * @param motor : 电机编号
- * @param targetRpm : 目标转速，单位 RPM
- * @return      : 1 表示成功，0 表示失败
+ * @description : 设置目标转速，兼容 RPM 接口
+ * @param motor     : 电机编号
+ * @param targetRpm : 目标转速
+ * @return          : 1 表示成功，0 表示失败
  */
 static uint8_t rpcSetSpeedTarget(
     uint8_t motor,
@@ -478,8 +483,8 @@ static uint8_t rpcSetSpeedPID(
 }
 
 /*
- * @description : 获取双轮 PID 实时状态
- * @return      : V4 速度快照
+ * @description : 获取双轮速度状态
+ * @return      : 23 字段 CSV 快照
  */
 static String rpcGetSpeedSnapshot()
 {
@@ -492,12 +497,73 @@ static String rpcGetSpeedSnapshot()
 }
 
 // =====================================================
-// 10. 初始化 Router Bridge
+// 10. 死区前馈参数
+// =====================================================
+
+/*
+ * @description : 获取双轮死区前馈参数
+ * @return      : M1、M2 前馈 PWM 的 CSV 字符串
+ */
+static String rpcGetDeadzoneFeedforward()
+{
+    if (
+        !rpcInitialized ||
+        !appSpeedPidIsReady()
+    )
+    {
+        return "";
+    }
+
+    String payload;
+
+    payload.reserve(16);
+
+    payload += String(
+        bspMotorGetDeadzonePWM(0)
+    );
+
+    payload += ",";
+
+    payload += String(
+        bspMotorGetDeadzonePWM(1)
+    );
+
+    return payload;
+}
+
+/*
+ * @description : 设置双轮死区前馈参数
+ * @param m1PWM : M1 右轮前馈 PWM
+ * @param m2PWM : M2 左轮前馈 PWM
+ * @return      : 1 表示成功，0 表示失败
+ */
+static uint8_t rpcSetDeadzoneFeedforward(
+    int16_t m1PWM,
+    int16_t m2PWM
+)
+{
+    if (
+        !rpcInitialized ||
+        !appSpeedPidIsReady() ||
+        bspMotorIsEnabled()
+    )
+    {
+        return 0;
+    }
+
+    return bspMotorSetDeadzonePWM(
+        m1PWM,
+        m2PWM
+    ) ? 1 : 0;
+}
+
+// =====================================================
+// 11. 初始化 Router Bridge
 // =====================================================
 
 /*
  * @description : 注册全部 RPC 方法
- * @return      : true 表示全部注册成功
+ * @return      : true 表示注册成功
  */
 bool mcuRpcInit()
 {
@@ -579,6 +645,16 @@ bool mcuRpcInit()
     );
 
     registered &= Bridge.provide_safe(
+        RPC_DEADZONE_GET,
+        rpcGetDeadzoneFeedforward
+    );
+
+    registered &= Bridge.provide_safe(
+        RPC_DEADZONE_SET,
+        rpcSetDeadzoneFeedforward
+    );
+
+    registered &= Bridge.provide_safe(
         RPC_KEEPALIVE,
         rpcKeepalive
     );
@@ -594,7 +670,7 @@ bool mcuRpcInit()
 }
 
 // =====================================================
-// 11. MCU 本地安全检查
+// 12. MCU 本地安全检查
 // =====================================================
 
 /*

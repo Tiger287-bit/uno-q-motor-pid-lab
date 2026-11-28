@@ -1,6 +1,6 @@
 """
 @description : Motor PID Lab MCU 通信服务
-             : 支持 RPC V4、双轮速度闭环及原生 mm/s 遥测
+             : 支持 RPC V5、双轮速度闭环及死区前馈参数
 """
 
 import logging
@@ -14,7 +14,7 @@ from threading import Lock
 # 1. RPC 协议配置
 # =====================================================
 
-MCU_RPC_VERSION = 4
+MCU_RPC_VERSION = 5
 
 RPC_TIMEOUT = 1.0
 
@@ -44,6 +44,14 @@ RPC_SPEED_SNAPSHOT = (
     "motor_pid_lab_get_speed_snapshot_v4"
 )
 
+RPC_DEADZONE_GET = (
+    "motor_pid_lab_get_deadzone_feedforward"
+)
+
+RPC_DEADZONE_SET = (
+    "motor_pid_lab_set_deadzone_feedforward"
+)
+
 RPC_KEEPALIVE = "motor_pid_lab_keepalive"
 
 
@@ -57,6 +65,8 @@ MOTOR_INDEX = {
 }
 
 MOTOR_PWM_MAX = 255
+
+MOTOR_DEADZONE_MAX_PWM = 100
 
 WHEEL_DIAMETER_MM = 65.0
 
@@ -156,6 +166,7 @@ class MCUService:
 
         with self._status_lock:
             self._status = dict(status)
+
             return dict(self._status)
 
     def get_status(self):
@@ -322,9 +333,33 @@ class MCUService:
             raise ValueError(f"{name} must be finite.")
 
         if not minimum <= value <= maximum:
+
             raise ValueError(
                 f"{name} must be between "
                 f"{minimum} and {maximum}."
+            )
+
+        return value
+
+    @staticmethod
+    def _validate_deadzone_pwm(value, name):
+        """
+        @description : 验证死区前馈 PWM
+        @param value : 前馈 PWM
+        @param name : 参数名称
+        @return : 验证后的 PWM
+        """
+
+        if type(value) is not int:
+            raise TypeError(
+                f"{name} must be an integer."
+            )
+
+        if not 0 <= value <= MOTOR_DEADZONE_MAX_PWM:
+
+            raise ValueError(
+                f"{name} must be between "
+                f"0 and {MOTOR_DEADZONE_MAX_PWM}."
             )
 
         return value
@@ -381,7 +416,7 @@ class MCUService:
         }
 
     # =================================================
-    # 8. RPC V4 速度快照解析
+    # 8. 速度快照解析
     # =================================================
 
     def _parse_speed_snapshot(self, result):
@@ -398,7 +433,7 @@ class MCUService:
 
         if len(parts) != 23:
             raise ValueError(
-                "Invalid RPC V4 speed snapshot length."
+                "Invalid speed snapshot length."
             )
 
         sample_interval_ms = float(parts[0])
@@ -460,7 +495,6 @@ class MCUService:
             ):
                 raise ValueError("Invalid PID numeric value.")
 
-            # 允许 CSV 浮点数格式化产生的微小误差
             self._validate_number(
                 target_mmps,
                 -MAX_TARGET_MMPS - 0.001,
@@ -470,8 +504,8 @@ class MCUService:
 
             self._validate_number(
                 target_rpm,
-                -MAX_TARGET_RPM,
-                MAX_TARGET_RPM,
+                -MAX_TARGET_RPM - 0.001,
+                MAX_TARGET_RPM + 0.001,
                 "target_rpm"
             )
 
@@ -482,16 +516,17 @@ class MCUService:
             motors[motor_id] = {
                 "mode": CONTROL_MODES[mode],
 
-                # MCU 原生 mm/s 速度
+                # MCU 内部斜坡目标及速度反馈
                 "target_mmps": target_mmps,
                 "actual_mmps": actual_mmps,
                 "error_mmps": error_mmps,
 
-                # MCU 原生 RPM 数据
+                # RPM 兼容数据
                 "target_rpm": target_rpm,
                 "actual_rpm": actual_rpm,
                 "error_rpm": error_rpm,
 
+                # 包含前馈的实际输出 PWM
                 "pwm": pwm,
 
                 "kp": kp,
@@ -505,7 +540,45 @@ class MCUService:
         }
 
     # =================================================
-    # 9. MCU 通信检测
+    # 9. 死区前馈快照解析
+    # =================================================
+
+    def _parse_deadzone_snapshot(self, result):
+        """
+        @description : 解析双轮死区前馈参数
+        @param result : M1、M2 前馈 PWM 字符串
+        @return : 双轮前馈参数
+        """
+
+        if not isinstance(result, str):
+            raise TypeError(
+                "Invalid dead-zone snapshot."
+            )
+
+        parts = result.split(",")
+
+        if len(parts) != 2:
+            raise ValueError(
+                "Invalid dead-zone snapshot length."
+            )
+
+        m1_pwm = self._validate_deadzone_pwm(
+            int(parts[0].strip()),
+            "m1_pwm"
+        )
+
+        m2_pwm = self._validate_deadzone_pwm(
+            int(parts[1].strip()),
+            "m2_pwm"
+        )
+
+        return {
+            "m1_pwm": m1_pwm,
+            "m2_pwm": m2_pwm
+        }
+
+    # =================================================
+    # 10. MCU 通信检测
     # =================================================
 
     def probe(self):
@@ -549,15 +622,22 @@ class MCUService:
 
             self._parse_speed_snapshot(speed)
 
+            deadzone, deadzone_latency = self._call(
+                RPC_DEADZONE_GET
+            )
+
+            self._parse_deadzone_snapshot(deadzone)
+
             return self._save_status(
                 self._create_status(
                     "connected",
-                    "MCU RPC V4 speed interfaces ready.",
+                    "MCU RPC V5 speed and feedforward interfaces ready.",
                     rpc_version=version,
                     latency_ms=round(
                         version_latency
                         + encoder_latency
-                        + speed_latency,
+                        + speed_latency
+                        + deadzone_latency,
                         3
                     ),
                     reachable=True,
@@ -592,7 +672,7 @@ class MCUService:
             )
 
     # =================================================
-    # 10. 实时数据读取
+    # 11. 实时数据读取
     # =================================================
 
     def get_encoder_counts(self):
@@ -654,7 +734,7 @@ class MCUService:
             raise
 
     # =================================================
-    # 11. 驱动器控制
+    # 12. 驱动器控制
     # =================================================
 
     def enable_driver(self):
@@ -685,7 +765,7 @@ class MCUService:
         return self._call_motor(RPC_KEEPALIVE)
 
     # =================================================
-    # 12. 开环 PWM 控制
+    # 13. 开环 PWM 控制
     # =================================================
 
     def set_motor_pwm(self, motor_id, pwm):
@@ -711,7 +791,7 @@ class MCUService:
         )
 
     # =================================================
-    # 13. 原生 mm/s 速度控制
+    # 14. 速度闭环控制
     # =================================================
 
     def set_speed_target_mmps(
@@ -787,7 +867,9 @@ class MCUService:
         motor = self._get_motor_index(motor_id)
 
         kp = self._validate_number(kp, 0, MAX_KP, "kp")
+
         ki = self._validate_number(ki, 0, MAX_KI, "ki")
+
         kd = self._validate_number(kd, 0, MAX_KD, "kd")
 
         return self._call_motor(
@@ -799,7 +881,91 @@ class MCUService:
         )
 
     # =================================================
-    # 14. 电机停止
+    # 15. 死区前馈参数
+    # =================================================
+
+    def get_deadzone_feedforward(self):
+        """
+        @description : 获取 MCU 当前双轮死区前馈参数
+        @return : 双轮前馈参数及 RPC 延迟
+        """
+
+        self._require_ready()
+
+        try:
+
+            result, latency_ms = self._call(
+                RPC_DEADZONE_GET
+            )
+
+            snapshot = self._parse_deadzone_snapshot(
+                result
+            )
+
+            snapshot["latency_ms"] = latency_ms
+
+            return snapshot
+
+        except Exception as error:
+
+            self._mark_rpc_error(
+                f"Feedforward read failed: {error}",
+                reachable=not isinstance(error, TimeoutError)
+            )
+
+            raise
+
+    def set_deadzone_feedforward(
+        self,
+        m1_pwm,
+        m2_pwm
+    ):
+        """
+        @description : 设置双轮死区前馈并读取确认
+        @param m1_pwm : M1 右轮前馈 PWM
+        @param m2_pwm : M2 左轮前馈 PWM
+        @return : MCU 实际前馈参数
+        """
+
+        m1_pwm = self._validate_deadzone_pwm(
+            m1_pwm,
+            "m1_pwm"
+        )
+
+        m2_pwm = self._validate_deadzone_pwm(
+            m2_pwm,
+            "m2_pwm"
+        )
+
+        result = self._call_motor(
+            RPC_DEADZONE_SET,
+            m1_pwm,
+            m2_pwm
+        )
+
+        # 重新读取 MCU，确认参数实际生效
+        snapshot = self.get_deadzone_feedforward()
+
+        if (
+            snapshot["m1_pwm"] != m1_pwm
+            or snapshot["m2_pwm"] != m2_pwm
+        ):
+            raise RuntimeError(
+                "Feedforward readback mismatch."
+            )
+
+        return {
+            **snapshot,
+            "success": True,
+            "latency_ms": round(
+                result["latency_ms"]
+                + snapshot["latency_ms"],
+                3
+            )
+        }
+
+    # =================================================
+    # 16. 电机停止
     # =================================================
 
     def stop_motor(self, motor_id):

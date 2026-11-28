@@ -1,6 +1,6 @@
 /*
  * @description : Motor PID Lab 双轮增量式 PID 调试页面
- *                使用原生 mm/s 速度控制及反馈
+ *                支持速度斜坡及死区前馈在线调节
  */
 
 import {
@@ -8,6 +8,7 @@ import {
     MOTOR_LIST,
     PID_CONFIG,
     PWM_CONFIG,
+    FEEDFORWARD_CONFIG,
     TELEMETRY_CONFIG,
     HARDWARE_CONFIG,
     COMMUNICATION_CONFIG
@@ -50,7 +51,8 @@ const MAX_SPEED_MMPS = Math.floor(
     rpmToMmps(PID_CONFIG.maxTargetRPM)
 );
 
-const DEFAULT_SPEED_MMPS = 100;
+const DEFAULT_SPEED_MMPS =
+    PID_CONFIG.defaultTargetMMPS;
 
 const MODE_LABELS = Object.freeze({
 
@@ -102,6 +104,20 @@ const pageState = {
         M1: false,
 
         M2: false
+
+    },
+
+    feedforward: {
+
+        M1: null,
+
+        M2: null,
+
+        loaded: false,
+
+        autoReadAttempted: false,
+
+        requestId: null
 
     },
 
@@ -172,6 +188,171 @@ function gainInput(id, name, value, maximum) {
 
 
 /*
+ * @description : 创建死区前馈输入组件
+ * @param id    : 电机编号
+ * @param label : 电机名称
+ * @return      : HTML 字符串
+ */
+function feedforwardInput(id, label) {
+
+    return `
+
+        <label class="pid-input-field">
+
+            <span>${id} · ${label} / PWM</span>
+
+            <input
+                type="number"
+                id="pid-feedforward-${id.toLowerCase()}"
+                min="${FEEDFORWARD_CONFIG.min}"
+                max="${FEEDFORWARD_CONFIG.max}"
+                step="${FEEDFORWARD_CONFIG.step}"
+                value="${FEEDFORWARD_CONFIG[id]}">
+
+        </label>
+
+    `;
+
+}
+
+
+/*
+ * @description : 创建死区前馈参数控制台
+ * @return      : HTML 字符串
+ */
+function createFeedforwardPanel() {
+
+    return `
+
+        <section class="pid-toolbar pid-feedforward-panel">
+
+            <div class="pid-toolbar-header">
+
+                <div>
+
+                    <h3>死区前馈参数</h3>
+
+                    <p>
+                        Dead-Zone Feedforward
+                    </p>
+
+                </div>
+
+                <span
+                    id="pid-feedforward-status"
+                    class="motor-status-badge">
+
+                    等待 MCU 连接
+
+                </span>
+
+            </div>
+
+
+            <div class="pid-feedforward-grid">
+
+                ${feedforwardInput("M1", "右轮")}
+
+                ${feedforwardInput("M2", "左轮")}
+
+            </div>
+
+
+            <div
+                id="pid-feedforward-active"
+                class="pid-active-gains">
+
+                MCU 当前参数：--
+
+            </div>
+
+
+            <div class="pid-feedforward-info">
+
+                <div class="pid-feedforward-info-item">
+
+                    <span>目标速度变化率</span>
+
+                    <strong>
+                        ${PID_CONFIG.accelerationMMPS2}
+                        mm/s²
+                    </strong>
+
+                </div>
+
+                <div class="pid-feedforward-info-item">
+
+                    <span>完整前馈投入速度</span>
+
+                    <strong>
+                        ${PID_CONFIG.feedforwardRampMMPS}
+                        mm/s
+                    </strong>
+
+                </div>
+
+                <div class="pid-feedforward-info-item">
+
+                    <span>闭环 PWM 上限</span>
+
+                    <strong>
+                        ±${PID_CONFIG.outputLimit}
+                    </strong>
+
+                </div>
+
+            </div>
+
+
+            <div class="pid-card-actions">
+
+                <button
+                    class="motor-control-button is-primary"
+                    data-action="apply-feedforward">
+
+                    应用前馈参数
+
+                </button>
+
+                <button
+                    class="motor-control-button"
+                    data-action="load-feedforward">
+
+                    读取 MCU 参数
+
+                </button>
+
+                <button
+                    class="motor-control-button"
+                    data-action="reset-feedforward">
+
+                    恢复默认值
+
+                </button>
+
+            </div>
+
+
+            <p class="pid-field-note">
+
+                死区前馈仅作用于速度 PID 闭环，
+                不影响开环 PWM 测试。
+                前馈根据斜坡目标速度逐渐投入，
+                PID 可以抵消前馈输出。
+
+                修改前必须关闭驱动器，
+                MCU 重启后恢复 config.h 中的默认参数。
+
+            </p>
+
+        </section>
+
+    `;
+
+}
+
+
+/*
  * @description : 创建指定电机 PID 调试卡片
  * @param motor : 电机配置
  * @return      : HTML 字符串
@@ -189,7 +370,9 @@ function createMotorCard(motor) {
                 <div>
 
                     <span class="pid-card-eyebrow">
+
                         ${motor.side.toUpperCase()} WHEEL
+
                     </span>
 
                     <h3>${id} · ${motor.label}</h3>
@@ -199,7 +382,9 @@ function createMotorCard(motor) {
                 <span
                     id="${id}-mode"
                     class="pid-mode-badge">
+
                     --
+
                 </span>
 
             </header>
@@ -209,7 +394,7 @@ function createMotorCard(motor) {
 
                 ${metric(
                     `${id}-target-mmps`,
-                    "目标速度",
+                    "斜坡目标速度",
                     "mm/s"
                 )}
 
@@ -227,7 +412,7 @@ function createMotorCard(motor) {
 
                 ${metric(
                     `${id}-pwm`,
-                    "输出 PWM",
+                    "实际输出 PWM",
                     "/ 255"
                 )}
 
@@ -260,7 +445,7 @@ function createMotorCard(motor) {
 
                     <label class="pid-input-field">
 
-                        <span>目标速度 / mm/s</span>
+                        <span>最终目标速度 / mm/s</span>
 
                         <input
                             type="number"
@@ -296,7 +481,8 @@ function createMotorCard(motor) {
 
                     </strong>
 
-                    RPM。反向调试前请先停止电机。
+                    RPM。MCU 通过速度斜坡逐渐达到目标。
+                    反向调试前请先停止电机。
 
                 </p>
 
@@ -393,11 +579,15 @@ function createMotorCard(motor) {
                 <div class="pid-chart-legend">
 
                     <span class="pid-legend-target">
-                        目标速度
+
+                        斜坡目标速度
+
                     </span>
 
                     <span class="pid-legend-actual">
+
                         实际速度
+
                     </span>
 
                 </div>
@@ -424,7 +614,9 @@ function createMotorCard(motor) {
                 <div class="pid-chart-legend">
 
                     <span class="pid-legend-pwm">
-                        输出 PWM
+
+                        实际输出 PWM
+
                     </span>
 
                 </div>
@@ -477,7 +669,8 @@ function createPage() {
 
                     <p class="page-description">
 
-                        基于编码器线速度反馈的增量式 PID 控制。
+                        基于编码器线速度反馈、
+                        目标速度斜坡及死区前馈的增量式 PID 控制。
 
                     </p>
 
@@ -497,7 +690,9 @@ function createPage() {
                             <h3>速度控制管理</h3>
 
                             <p>
+
                                 Dual Wheel Speed Controller
+
                             </p>
 
                         </div>
@@ -605,7 +800,9 @@ function createPage() {
                             MCU 控制周期
 
                             <strong id="pid-interval">
+
                                 --
+
                             </strong>
 
                         </span>
@@ -615,7 +812,9 @@ function createPage() {
                             RPC 延迟
 
                             <strong id="pid-latency">
+
                                 --
+
                             </strong>
 
                         </span>
@@ -623,6 +822,9 @@ function createPage() {
                     </div>
 
                 </section>
+
+
+                ${createFeedforwardPanel()}
 
 
                 <section class="pid-wheel-grid">
@@ -645,9 +847,9 @@ function createPage() {
 
                     <p class="pid-safety-note">
 
-                        首次调试请将机器人架空，
-                        从低速和较小 PID 参数开始测试。
+                        首次调试请将机器人架空。
                         反向运行或大幅调整参数前请先停止电机。
+                        调整死区前馈前必须关闭驱动器。
 
                     </p>
 
@@ -712,6 +914,26 @@ function validateMotorTelemetry(data) {
         Number.isInteger(data.pwm) &&
 
         Math.abs(data.pwm) <= PWM_CONFIG.max;
+
+}
+
+
+/*
+ * @description : 验证死区前馈参数
+ * @param value : 前馈 PWM
+ * @return      : true 表示有效
+ */
+function validateFeedforward(value) {
+
+    return (
+
+        Number.isInteger(value) &&
+
+        value >= FEEDFORWARD_CONFIG.min &&
+
+        value <= FEEDFORWARD_CONFIG.max
+
+    );
 
 }
 
@@ -822,7 +1044,6 @@ function setTargetSpeed(id) {
 
     }
 
-    // 直接发送 mm/s，不再转换为 RPM
     return sendMCUCommand(
 
         "pid.set_target_mmps",
@@ -952,39 +1173,250 @@ function disableDriver() {
 
 
 // =====================================================
-// 6. 控制指令确认
+// 6. 死区前馈控制
+// =====================================================
+
+/*
+ * @description : 读取 MCU 当前死区前馈参数
+ * @return      : 请求 ID
+ */
+function loadFeedforward() {
+
+    return sendMCUCommand(
+
+        "pid.get_deadzone_feedforward",
+
+        {}
+
+    );
+
+}
+
+
+/*
+ * @description : 应用双轮死区前馈参数
+ * @return      : 请求 ID
+ */
+function applyFeedforward() {
+
+    if (!isReady()) {
+
+        throw new Error("MCU 尚未就绪。");
+
+    }
+
+    if (pageState.telemetry.driver_enabled !== false) {
+
+        throw new Error(
+
+            "请先关闭驱动器，再修改死区前馈。"
+
+        );
+
+    }
+
+    const m1PWM = readNumber(
+
+        "#pid-feedforward-m1",
+
+        FEEDFORWARD_CONFIG.min,
+
+        FEEDFORWARD_CONFIG.max
+
+    );
+
+    const m2PWM = readNumber(
+
+        "#pid-feedforward-m2",
+
+        FEEDFORWARD_CONFIG.min,
+
+        FEEDFORWARD_CONFIG.max
+
+    );
+
+    if (
+
+        !validateFeedforward(m1PWM) ||
+
+        !validateFeedforward(m2PWM)
+
+    ) {
+
+        throw new RangeError(
+
+            "死区前馈必须为 0～100 的整数 PWM。"
+
+        );
+
+    }
+
+    return sendMCUCommand(
+
+        "pid.set_deadzone_feedforward",
+
+        {
+
+            m1_pwm: m1PWM,
+
+            m2_pwm: m2PWM
+
+        }
+
+    );
+
+}
+
+
+/*
+ * @description : 恢复默认前馈输入值
+ */
+function resetFeedforward() {
+
+    query("#pid-feedforward-m1").value =
+        FEEDFORWARD_CONFIG.M1;
+
+    query("#pid-feedforward-m2").value =
+        FEEDFORWARD_CONFIG.M2;
+
+    feedback(
+
+        "已恢复默认输入值，请点击应用前馈参数。",
+
+        "info"
+
+    );
+
+}
+
+
+/*
+ * @description : 同步 MCU 确认的前馈参数
+ * @param result : MCU 返回的参数
+ * @return      : true 表示同步成功
+ */
+function synchronizeFeedforward(result) {
+
+    if (
+
+        !validateFeedforward(result?.m1_pwm) ||
+
+        !validateFeedforward(result?.m2_pwm)
+
+    ) {
+
+        pageState.feedforward.loaded = false;
+
+        return false;
+
+    }
+
+    pageState.feedforward.M1 = result.m1_pwm;
+
+    pageState.feedforward.M2 = result.m2_pwm;
+
+    pageState.feedforward.loaded = true;
+
+    query("#pid-feedforward-m1").value =
+        result.m1_pwm;
+
+    query("#pid-feedforward-m2").value =
+        result.m2_pwm;
+
+    return true;
+
+}
+
+
+// =====================================================
+// 7. 控制指令确认
 // =====================================================
 
 /*
  * @description : 执行控制指令并等待 ACK
+ * @param action : 控制函数
+ * @param feedforwardCommand : 是否为前馈指令
  */
-function execute(action) {
+function execute(
+    action,
+    feedforwardCommand = false
+) {
+
+    if (
+
+        feedforwardCommand &&
+
+        pageState.feedforward.requestId !== null
+
+    ) {
+
+        return;
+
+    }
 
     try {
 
         const id = action();
 
+        if (feedforwardCommand) {
+
+            pageState.feedforward.requestId = id;
+
+        }
+
         const timer = setTimeout(() => {
 
             pageState.pending.delete(id);
 
+            if (
+
+                pageState.feedforward.requestId === id
+
+            ) {
+
+                pageState.feedforward.requestId = null;
+
+                pageState.feedforward.loaded = false;
+
+            }
+
             feedback(
 
-                "指令确认超时，实际电机状态未确认。",
+                "指令确认超时，MCU 执行结果未确认。",
 
                 "error"
 
             );
 
+            render();
+
         }, PID_CONFIG.commandTimeout);
 
         pageState.pending.set(id, timer);
 
-        feedback("等待 MCU 确认", "pending");
+        feedback(
+
+            "等待 MCU 确认",
+
+            "pending"
+
+        );
 
     } catch (error) {
 
-        feedback(error.message, "error");
+        if (feedforwardCommand) {
+
+            pageState.feedforward.requestId = null;
+
+        }
+
+        feedback(
+
+            error.message,
+
+            "error"
+
+        );
 
     }
 
@@ -1014,7 +1446,23 @@ function handleAck(message) {
 
     const payload = message.payload ?? {};
 
+    const isFeedforwardCommand =
+
+        pageState.feedforward.requestId === id;
+
+    if (isFeedforwardCommand) {
+
+        pageState.feedforward.requestId = null;
+
+    }
+
     if (payload.success !== true) {
+
+        if (isFeedforwardCommand) {
+
+            pageState.feedforward.loaded = false;
+
+        }
 
         feedback(
 
@@ -1024,7 +1472,37 @@ function handleAck(message) {
 
         );
 
+        render();
+
         return;
+
+    }
+
+    if (isFeedforwardCommand) {
+
+        if (
+
+            !synchronizeFeedforward(
+
+                payload.result
+
+            )
+
+        ) {
+
+            feedback(
+
+                "MCU 返回的前馈参数无效。",
+
+                "error"
+
+            );
+
+            render();
+
+            return;
+
+        }
 
     }
 
@@ -1040,7 +1518,13 @@ function handleAck(message) {
 
         "pid.set_target_mmps": "目标速度设置成功",
 
-        "pid.set_gains": "PID 参数设置成功"
+        "pid.set_gains": "PID 参数设置成功",
+
+        "pid.get_deadzone_feedforward":
+            "已读取 MCU 死区前馈参数",
+
+        "pid.set_deadzone_feedforward":
+            "死区前馈参数应用成功"
 
     };
 
@@ -1054,11 +1538,13 @@ function handleAck(message) {
 
     );
 
+    render();
+
 }
 
 
 // =====================================================
-// 7. 实时遥测数据
+// 8. 实时遥测数据
 // =====================================================
 
 /*
@@ -1110,22 +1596,32 @@ function handleTelemetry(event) {
     const payload = event?.payload ?? event;
 
     if (
+
         !payload?.motors ||
+
         payload.speed_unit !== "mm/s" ||
+
         typeof payload.driver_enabled !== "boolean" ||
+
         typeof payload.driver_fault !== "boolean" ||
+
         !MOTOR_IDS.every(
+
             id => validateMotorTelemetry(
+
                 payload.motors[id]
+
             )
+
         )
+
     ) {
 
         pageState.telemetry = null;
 
         feedback(
 
-            "速度遥测格式异常，请检查 RPC V4 版本。",
+            "速度遥测格式异常，请检查 MCU RPC V5。",
 
             "error"
 
@@ -1149,7 +1645,6 @@ function handleTelemetry(event) {
 
         const speed = getWheelSpeed(data);
 
-        // 保留现有 Store 的 RPM 兼容结构
         try {
 
             setPIDState(id, {
@@ -1222,6 +1717,16 @@ function handleStatus(event) {
 
         pageState.lastTelemetryAt = 0;
 
+        pageState.feedforward.loaded = false;
+
+        pageState.feedforward.M1 = null;
+
+        pageState.feedforward.M2 = null;
+
+        pageState.feedforward.requestId = null;
+
+        pageState.feedforward.autoReadAttempted = false;
+
         for (const id of MOTOR_IDS) {
 
             pageState.gainsInitialized[id] = false;
@@ -1252,7 +1757,7 @@ function handleStatus(event) {
 
 
 // =====================================================
-// 8. Canvas 实时曲线
+// 9. Canvas 实时曲线
 // =====================================================
 
 /*
@@ -1340,14 +1845,14 @@ function drawChart(id, type) {
 
     }
 
-    // 速度轴自动适配当前数据
+    // 根据当前速度调整纵轴范围
     let limit = PWM_CONFIG.max;
 
     if (type === "speed") {
 
         const maximum = Math.max(
 
-            50,
+            DEFAULT_SPEED_MMPS,
 
             ...samples.flatMap(sample => [
 
@@ -1381,7 +1886,7 @@ function drawChart(id, type) {
 
 
     // -----------------------------------------
-    // 8.1 绘制纵轴网格
+    // 9.1 绘制纵轴网格
     // -----------------------------------------
 
     ctx.font = "11px monospace";
@@ -1425,7 +1930,7 @@ function drawChart(id, type) {
 
 
     // -----------------------------------------
-    // 8.2 绘制时间轴网格
+    // 9.2 绘制时间轴网格
     // -----------------------------------------
 
     for (let i = 0; i <= 6; i++) {
@@ -1466,7 +1971,7 @@ function drawChart(id, type) {
 
 
     // -----------------------------------------
-    // 8.3 限制曲线绘制区域
+    // 9.3 限制曲线绘制区域
     // -----------------------------------------
 
     ctx.save();
@@ -1495,7 +2000,44 @@ function drawChart(id, type) {
 
 
     // -----------------------------------------
-    // 8.4 绘制实时曲线
+    // 9.4 绘制闭环 PWM 上限
+    // -----------------------------------------
+
+    if (type === "pwm") {
+
+        ctx.save();
+
+        ctx.strokeStyle = "#f59e0b";
+
+        ctx.lineWidth = 1;
+
+        ctx.setLineDash([5, 5]);
+
+        for (const value of [
+
+            PID_CONFIG.outputLimit,
+
+            -PID_CONFIG.outputLimit
+
+        ]) {
+
+            ctx.beginPath();
+
+            ctx.moveTo(plot.left, y(value));
+
+            ctx.lineTo(plot.right, y(value));
+
+            ctx.stroke();
+
+        }
+
+        ctx.restore();
+
+    }
+
+
+    // -----------------------------------------
+    // 9.5 绘制实时曲线
     // -----------------------------------------
 
     for (const key of series) {
@@ -1574,7 +2116,7 @@ function renderCharts() {
 
 
 // =====================================================
-// 9. 页面状态渲染
+// 10. 页面状态渲染
 // =====================================================
 
 /*
@@ -1645,6 +2187,109 @@ function renderMotor(id, ready) {
 
 
 /*
+ * @description : 更新死区前馈参数区块状态
+ * @param ready : MCU 是否就绪
+ * @param enabled : 驱动器是否使能
+ * @param fault : 驱动器是否故障
+ */
+function renderFeedforward(
+    ready,
+    enabled,
+    fault
+) {
+
+    const state = pageState.feedforward;
+
+    const pending = state.requestId !== null;
+
+    const status = query("#pid-feedforward-status");
+
+    const editable =
+
+        ready &&
+
+        !enabled &&
+
+        !fault &&
+
+        state.loaded &&
+
+        !pending;
+
+    if (!ready) {
+
+        status.textContent = "等待 MCU 连接";
+
+        status.className =
+            "motor-status-badge is-offline";
+
+    } else if (fault) {
+
+        status.textContent = "驱动器故障";
+
+        status.className =
+            "motor-status-badge is-fault";
+
+    } else if (pending) {
+
+        status.textContent = "等待 MCU 确认";
+
+        status.className =
+            "motor-status-badge is-idle";
+
+    } else if (enabled) {
+
+        status.textContent = "运行中 · 参数锁定";
+
+        status.className =
+            "motor-status-badge is-idle";
+
+    } else if (!state.loaded) {
+
+        status.textContent = "尚未读取 MCU 参数";
+
+        status.className =
+            "motor-status-badge is-idle";
+
+    } else {
+
+        status.textContent = "允许修改";
+
+        status.className =
+            "motor-status-badge is-online";
+
+    }
+
+    query("#pid-feedforward-m1").disabled =
+        !editable;
+
+    query("#pid-feedforward-m2").disabled =
+        !editable;
+
+    query('[data-action="apply-feedforward"]').disabled =
+        !editable;
+
+    query('[data-action="reset-feedforward"]').disabled =
+        !editable;
+
+    query('[data-action="load-feedforward"]').disabled =
+
+        !ready ||
+
+        pending;
+
+    query("#pid-feedforward-active").textContent =
+
+        ready && state.loaded
+
+        ? `MCU 当前参数：M1=${state.M1} PWM / M2=${state.M2} PWM`
+
+        : "MCU 当前参数：未确认";
+
+}
+
+
+/*
  * @description : 刷新 PID 页面状态
  */
 function render() {
@@ -1669,6 +2314,33 @@ function render() {
 
         pageState.telemetry.driver_fault === true;
 
+    // 首次进入页面时自动读取 MCU 前馈参数
+    if (
+
+        ready &&
+
+        isVisible() &&
+
+        !pageState.feedforward.loaded &&
+
+        !pageState.feedforward.autoReadAttempted &&
+
+        pageState.feedforward.requestId === null
+
+    ) {
+
+        pageState.feedforward.autoReadAttempted = true;
+
+        execute(
+
+            loadFeedforward,
+
+            true
+
+        );
+
+    }
+
     const link = query("#pid-link");
 
     link.textContent =
@@ -1678,7 +2350,9 @@ function render() {
     link.className =
 
         `motor-status-badge ${
+
             ready ? "is-online" : "is-offline"
+
         }`;
 
     const driver = query("#pid-driver");
@@ -1731,7 +2405,13 @@ function render() {
 
     query('[data-action="enable"]').disabled =
 
-        !ready || enabled || fault;
+        !ready ||
+
+        enabled ||
+
+        fault ||
+
+        pageState.feedforward.requestId !== null;
 
     pageState.root.querySelectorAll(
 
@@ -1769,6 +2449,16 @@ function render() {
 
     });
 
+    renderFeedforward(
+
+        ready,
+
+        enabled,
+
+        fault
+
+    );
+
     for (const id of MOTOR_IDS) {
 
         renderMotor(id, ready);
@@ -1781,7 +2471,7 @@ function render() {
 
 
 // =====================================================
-// 10. 页面交互事件
+// 11. 页面交互事件
 // =====================================================
 
 /*
@@ -1863,6 +2553,36 @@ function handleClick(event) {
 
             break;
 
+        case "load-feedforward":
+
+            execute(
+
+                loadFeedforward,
+
+                true
+
+            );
+
+            break;
+
+        case "apply-feedforward":
+
+            execute(
+
+                applyFeedforward,
+
+                true
+
+            );
+
+            break;
+
+        case "reset-feedforward":
+
+            resetFeedforward();
+
+            break;
+
         case "clear":
 
             for (const motorId of MOTOR_IDS) {
@@ -1876,6 +2596,8 @@ function handleClick(event) {
             break;
 
     }
+
+    render();
 
 }
 
@@ -1893,7 +2615,6 @@ function handleInput(event) {
 
     if (targetId) {
 
-        // RPM 仅用于输入预览
         query(`#${targetId}-rpm-preview`).textContent =
 
             formatMetric(
@@ -1914,7 +2635,7 @@ function handleInput(event) {
 
 
 // =====================================================
-// 11. 页面初始化
+// 12. 页面初始化
 // =====================================================
 
 /*
@@ -2053,7 +2774,6 @@ export function initializePIDPage() {
 
     });
 
-    // 窗口尺寸变化
     window.addEventListener(
 
         "resize",

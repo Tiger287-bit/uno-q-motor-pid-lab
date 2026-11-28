@@ -39,7 +39,7 @@ from services.encoder_telemetry_service import (
 
 APP_NAME = "Motor PID Lab"
 
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 
 WEBUI_PORT = 7000
 
@@ -133,7 +133,10 @@ def create_command_ack(
     if message is not None:
         payload["message"] = message
 
-    return create_message("ack", payload)
+    return create_message(
+        "ack",
+        payload
+    )
 
 
 # =====================================================
@@ -160,6 +163,7 @@ def require_controller(sid):
     """
 
     if sid != _controller_sid:
+
         raise RuntimeError(
             "Current client does not own motion control."
         )
@@ -169,6 +173,7 @@ def require_controller(sid):
     )
 
     if elapsed >= CONTROLLER_TIMEOUT:
+
         raise RuntimeError(
             "Motion control lease expired."
         )
@@ -181,11 +186,9 @@ def disable_and_release():
     """
 
     try:
-
         return mcu_service.disable_driver()
 
     finally:
-
         release_controller()
 
 
@@ -214,6 +217,7 @@ def enable_controller(sid):
             )
 
         if elapsed >= CONTROLLER_TIMEOUT:
+
             disable_and_release()
 
     result = mcu_service.enable_driver()
@@ -265,7 +269,10 @@ def handle_connect(sid):
     @param sid : Socket.IO 客户端 ID
     """
 
-    logger.info("Client connected: %s", sid)
+    logger.info(
+        "Client connected: %s",
+        sid
+    )
 
     try:
 
@@ -288,7 +295,10 @@ def handle_disconnect(sid):
     @param sid : Socket.IO 客户端 ID
     """
 
-    logger.info("Client disconnected: %s", sid)
+    logger.info(
+        "Client disconnected: %s",
+        sid
+    )
 
     with _control_lock:
 
@@ -504,7 +514,7 @@ def build_motor_snapshot(counts, speed=None):
                 pid["actual_mmps"]
             )
 
-            # ROS 2 兼容的 m/s 速度
+            # ROS 2 兼容速度
             motor["linear_speed_mps"] = round(
                 pid["actual_mmps"] / 1000.0,
                 6
@@ -534,13 +544,14 @@ def build_telemetry(counts, speed):
     @return : 完整遥测消息
     """
 
-    # Linux 端保留累计计数及 CPS 采样
     telemetry = encoder_telemetry_service.update(
         counts
     )
 
-    # MCU 的速度反馈作为最终速度数据来源
-    snapshot = build_motor_snapshot(counts, speed)
+    snapshot = build_motor_snapshot(
+        counts,
+        speed
+    )
 
     telemetry.update({
         "driver_enabled": snapshot["driver_enabled"],
@@ -738,7 +749,6 @@ def handle_motor_command(sid, message):
                     }
                 )
 
-            # 拒绝旧网页的 RPM 控制命令
             if command == "pid.set_target":
 
                 raise ValueError(
@@ -758,7 +768,9 @@ def handle_motor_command(sid, message):
                 motor_id = payload.get("motor_id")
 
                 kp = payload.get("kp")
+
                 ki = payload.get("ki")
+
                 kd = payload.get("kd")
 
                 result = mcu_service.set_speed_pid(
@@ -781,7 +793,55 @@ def handle_motor_command(sid, message):
                 )
 
             # -----------------------------------------
-            # 11.7 主动请求遥测
+            # 11.7 读取死区前馈
+            # -----------------------------------------
+
+            if command == "pid.get_deadzone_feedforward":
+
+                result = mcu_service.get_deadzone_feedforward()
+
+                return create_command_ack(
+                    command,
+                    True,
+                    result
+                )
+
+            # -----------------------------------------
+            # 11.8 设置死区前馈
+            # -----------------------------------------
+
+            if command == "pid.set_deadzone_feedforward":
+
+                if _controller_sid is not None:
+                    require_controller(sid)
+
+                # 读取 MCU 实际驱动器状态
+                counts = mcu_service.get_encoder_counts()
+
+                if counts["driver_enabled"]:
+
+                    raise RuntimeError(
+                        "Disable motor driver before "
+                        "changing feedforward parameters."
+                    )
+
+                m1_pwm = payload.get("m1_pwm")
+
+                m2_pwm = payload.get("m2_pwm")
+
+                result = mcu_service.set_deadzone_feedforward(
+                    m1_pwm,
+                    m2_pwm
+                )
+
+                return create_command_ack(
+                    command,
+                    True,
+                    result
+                )
+
+            # -----------------------------------------
+            # 11.9 主动请求遥测
             # -----------------------------------------
 
             if command == "telemetry.request":
@@ -793,7 +853,10 @@ def handle_motor_command(sid, message):
                 return create_command_ack(
                     command,
                     True,
-                    build_motor_snapshot(counts, speed)
+                    build_motor_snapshot(
+                        counts,
+                        speed
+                    )
                 )
 
             raise ValueError(
@@ -960,7 +1023,6 @@ def user_loop():
 
     cycle_started = time.monotonic()
 
-    # 检查客户端控制权超时
     check_controller_timeout()
 
     # 定期检测 MCU 通信
@@ -1106,11 +1168,20 @@ def initialize_application():
         APP_VERSION
     )
 
-    logger.info("WebUI port: %s", WEBUI_PORT)
+    logger.info(
+        "WebUI port: %s",
+        WEBUI_PORT
+    )
 
-    logger.info("MCU RPC version: %s", MCU_RPC_VERSION)
+    logger.info(
+        "MCU RPC version: %s",
+        MCU_RPC_VERSION
+    )
 
-    logger.info("Encoder CPR: %s", ENCODER_CPR)
+    logger.info(
+        "Encoder CPR: %s",
+        ENCODER_CPR
+    )
 
     logger.info(
         "Wheel diameter: %.1f mm",
@@ -1131,8 +1202,11 @@ def main():
 
     initialize_application()
 
-    App.run(user_loop=user_loop)
+    App.run(
+        user_loop=user_loop
+    )
 
 
 if __name__ == "__main__":
+
     main()

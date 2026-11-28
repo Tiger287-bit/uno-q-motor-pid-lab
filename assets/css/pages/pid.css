@@ -2,6 +2,7 @@
  * @description : Motor PID Lab PID 调试页面样式
  */
 
+
 /* =====================================================
    1. 页面布局
    ===================================================== */
@@ -82,7 +83,92 @@
 
 
 /* =====================================================
-   3. 双轮 PID 卡片布局
+   3. 死区前馈参数区块
+   ===================================================== */
+
+.pid-feedforward-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.pid-feedforward-panel .pid-toolbar-header {
+    margin-bottom: 0;
+}
+
+.pid-feedforward-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.pid-feedforward-grid .pid-input-field {
+    padding: 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-input);
+}
+
+.pid-feedforward-grid .pid-input-field > span {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.pid-feedforward-grid .pid-input-field input {
+    height: 46px;
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.pid-feedforward-grid .pid-input-field input:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.pid-feedforward-panel .pid-active-gains {
+    margin-top: 0;
+}
+
+.pid-feedforward-info {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.pid-feedforward-info-item {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-input);
+}
+
+.pid-feedforward-info-item > span {
+    font-size: 11px;
+    color: var(--color-text-secondary);
+}
+
+.pid-feedforward-info-item > strong {
+    font-family: var(--font-family-mono);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.pid-feedforward-panel .pid-card-actions {
+    margin-top: 0;
+}
+
+.pid-feedforward-panel .pid-field-note {
+    margin-top: 0;
+}
+
+
+/* =====================================================
+   4. 双轮 PID 卡片布局
    ===================================================== */
 
 .pid-wheel-grid {
@@ -124,7 +210,7 @@
 
 
 /* =====================================================
-   4. 控制模式状态
+   5. 控制模式状态
    ===================================================== */
 
 .pid-mode-badge {
@@ -153,7 +239,7 @@
 
 
 /* =====================================================
-   5. 实时指标
+   6. 实时指标
    ===================================================== */
 
 .pid-metrics {
@@ -210,7 +296,7 @@
 
 
 /* =====================================================
-   6. 调试控制区域
+   7. 调试控制区域
    ===================================================== */
 
 .pid-control-section {
@@ -316,7 +402,7 @@
 
 
 /* =====================================================
-   7. 实时曲线
+   8. 实时曲线
    ===================================================== */
 
 .pid-chart-section {
@@ -375,7 +461,7 @@
 
 
 /* =====================================================
-   8. 安全提示
+   9. 安全提示
    ===================================================== */
 
 .pid-safety-note {
@@ -387,7 +473,7 @@
 
 
 /* =====================================================
-   9. 响应式布局
+   10. 响应式布局
    ===================================================== */
 
 @media (max-width: 1200px) {
@@ -397,10 +483,11 @@
     }
 
     .pid-metrics {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
 }
+
 
 @media (max-width: 768px) {
 
@@ -433,12 +520,33 @@
         gap: 12px;
     }
 
+    .pid-feedforward-grid {
+        gap: 10px;
+    }
+
+    .pid-feedforward-grid .pid-input-field {
+        padding: 12px;
+    }
+
+    .pid-feedforward-info {
+        grid-template-columns: 1fr;
+    }
+
     .pid-chart {
         height: 190px;
     }
 
     .pid-chart-small {
         height: 150px;
+    }
+
+}
+
+
+@media (max-width: 420px) {
+
+    .pid-feedforward-grid {
+        grid-template-columns: 1fr;
     }
 
 }

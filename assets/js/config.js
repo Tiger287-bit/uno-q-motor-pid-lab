@@ -10,7 +10,7 @@ export const APP_CONFIG = Object.freeze({
 
     name: "Motor PID Lab",
 
-    version: "0.2.0",
+    version: "0.3.0",
 
     platform: "Arduino UNO Q",
 
@@ -194,27 +194,35 @@ export const PWM_CONFIG = Object.freeze({
 export const PID_CONFIG = Object.freeze({
 
     // MCU 控制周期，单位 ms
-
     controlInterval: 10,
 
     // 目标转速范围
-
     minTargetRPM: -120,
 
     maxTargetRPM: 120,
 
-    defaultTargetRPM: 30,
+    // 默认目标速度
+    defaultTargetRPM: 300 * 60 / (Math.PI * 65),
+
+    defaultTargetMMPS: 300,
+
+    // 目标速度变化率限制
+    accelerationMMPS2: 300,
+
+    // 前馈完整投入速度
+    feedforwardRampMMPS: 300,
+
+    // 闭环实际 PWM 上限
+    outputLimit: 160,
 
     // 默认 PID 参数
-
-    defaultKp: 3.0,
+    defaultKp: 1.5,
 
     defaultKi: 0.5,
 
     defaultKd: 0.0,
 
     // PID 参数上限
-
     maxKp: 50,
 
     maxKi: 100,
@@ -222,18 +230,37 @@ export const PID_CONFIG = Object.freeze({
     maxKd: 10,
 
     // 控制指令确认超时
-
     commandTimeout: 3000,
 
-    // 曲线显示时间，单位 ms
-
+    // 曲线显示时间
     chartWindow: 30000
 
 });
 
 
 // =====================================================
-// 8. 运动安全配置
+// 8. 死区前馈配置
+// =====================================================
+
+export const FEEDFORWARD_CONFIG = Object.freeze({
+
+    // M1 右轮
+    M1: 45,
+
+    // M2 左轮
+    M2: 40,
+
+    min: 0,
+
+    max: 100,
+
+    step: 1
+
+});
+
+
+// =====================================================
+// 9. 运动安全配置
 // =====================================================
 
 export const SAFETY_CONFIG = Object.freeze({
@@ -246,8 +273,7 @@ export const SAFETY_CONFIG = Object.freeze({
 
 
 // =====================================================
-// =====================================================
-// 9. 遥测配置
+// 10. 遥测配置
 // =====================================================
 
 export const TELEMETRY_CONFIG = Object.freeze({
@@ -262,7 +288,7 @@ export const TELEMETRY_CONFIG = Object.freeze({
 
 
 // =====================================================
-// 10. 页面路由
+// 11. 页面路由
 // =====================================================
 
 export const ROUTE_CONFIG = Object.freeze({

@@ -53,20 +53,23 @@
 #define WHEEL_BASE_MM           153.5f
 #define CHASSIS_WIDTH_MM        120.0f
 
-// 单位 m，兼容后续 ROS 2 运动学
+// 单位 m
 #define WHEEL_DIAMETER          (WHEEL_DIAMETER_MM / 1000.0f)
 #define WHEEL_RADIUS            (WHEEL_RADIUS_MM / 1000.0f)
 #define WHEEL_BASE              (WHEEL_BASE_MM / 1000.0f)
 #define CHASSIS_WIDTH           (CHASSIS_WIDTH_MM / 1000.0f)
 
-// 车轮周长，单位 mm
-#define WHEEL_CIRCUMFERENCE_MM  (3.14159265358979323846f * WHEEL_DIAMETER_MM)
+// 车轮周长
+#define WHEEL_CIRCUMFERENCE_MM  \
+    (3.14159265358979323846f * WHEEL_DIAMETER_MM)
 
 // 单个编码器计数对应的位移
-#define ENCODER_DISTANCE_MM     (WHEEL_CIRCUMFERENCE_MM / ENCODER_CPR)
+#define ENCODER_DISTANCE_MM     \
+    (WHEEL_CIRCUMFERENCE_MM / ENCODER_CPR)
 
-// RPM 转换为 mm/s 的系数
-#define RPM_TO_MMPS             (WHEEL_CIRCUMFERENCE_MM / 60.0f)
+// RPM 转换为 mm/s
+#define RPM_TO_MMPS             \
+    (WHEEL_CIRCUMFERENCE_MM / 60.0f)
 
 // =====================================================
 // 5. PWM 配置
@@ -78,21 +81,34 @@
 #define SERIAL_BAUDRATE         115200
 
 // =====================================================
-// 6. 电机方向
+// 6. 电机死区前馈
+// =====================================================
+
+// M1 右轮实测启动死区
+#define MOTOR1_DEADZONE_PWM     45
+
+// M2 左轮实测启动死区
+#define MOTOR2_DEADZONE_PWM     45
+
+// 前馈参数允许调整的最大值
+#define MOTOR_DEADZONE_MAX_PWM  100
+
+// =====================================================
+// 7. 电机方向
 // =====================================================
 
 #define MOTOR1_DIRECTION_INVERTED    true
 #define MOTOR2_DIRECTION_INVERTED    false
 
 // =====================================================
-// 7. 编码器方向
+// 8. 编码器方向
 // =====================================================
 
 #define ENCODER1_DIRECTION_INVERTED  true
 #define ENCODER2_DIRECTION_INVERTED  false
 
 // =====================================================
-// 8. 速度 PID 控制
+// 9. 速度 PID 控制
 // =====================================================
 
 // 控制周期：10 ms
@@ -107,10 +123,19 @@
 #define SPEED_PID_MAX_TARGET_MMPS    \
     (SPEED_PID_MAX_TARGET_RPM * RPM_TO_MMPS)
 
+// 默认 PID 调试目标速度，单位 mm/s
+#define SPEED_PID_DEFAULT_TARGET_MMPS  300.0f
+
+// 目标速度变化率限制，单位 mm/s²
+#define SPEED_PID_ACCELERATION_MMPS2   300.0f
+
+// 死区前馈完整投入时的斜坡速度，单位 mm/s
+#define SPEED_PID_FEEDFORWARD_RAMP_MMPS 300.0f
+
 // 默认 PID 参数
-#define SPEED_PID_DEFAULT_KP         3.0f
-#define SPEED_PID_DEFAULT_KI         0.5f
-#define SPEED_PID_DEFAULT_KD         0.0f
+#define SPEED_PID_DEFAULT_KP    0.5f
+#define SPEED_PID_DEFAULT_KI    0.6f
+#define SPEED_PID_DEFAULT_KD    0.0f
 
 // PID 参数范围
 #define SPEED_PID_MAX_KP             50.0f
@@ -123,10 +148,20 @@
 // 微分低通滤波系数
 #define SPEED_PID_DERIVATIVE_ALPHA   0.2f
 
-// 调试阶段闭环 PWM 输出限制
+// 闭环实际 PWM 输出限制
 #define SPEED_PID_PWM_LIMIT          160
 
 // 兼容旧版配置
 #define SPEED_PID_MAX_INTEGRAL       255.0f
+
+static_assert(
+    MOTOR_DEADZONE_MAX_PWM < SPEED_PID_PWM_LIMIT,
+    "Invalid dead-zone PWM limit"
+);
+
+static_assert(
+    SPEED_PID_PWM_LIMIT <= MOTOR_PWM_MAX,
+    "Invalid PID PWM limit"
+);
 
 #endif
