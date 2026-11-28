@@ -1,6 +1,6 @@
 """
 @description : Motor PID Lab MCU 通信服务
-             : 负责 Router Bridge、编码器、电机控制及速度 PID
+             : 支持 RPC V4、双轮速度闭环及原生 mm/s 遥测
 """
 
 import logging
@@ -14,7 +14,7 @@ from threading import Lock
 # 1. RPC 协议配置
 # =====================================================
 
-MCU_RPC_VERSION = 3
+MCU_RPC_VERSION = 4
 
 RPC_TIMEOUT = 1.0
 
@@ -34,9 +34,15 @@ RPC_MOTOR_STOP_ALL = "motor_pid_lab_motor_stop_all"
 
 RPC_SPEED_SET_TARGET = "motor_pid_lab_set_speed_target"
 
+RPC_SPEED_SET_TARGET_MMPS = (
+    "motor_pid_lab_set_speed_target_mmps"
+)
+
 RPC_SPEED_SET_PID = "motor_pid_lab_set_speed_pid"
 
-RPC_SPEED_SNAPSHOT = "motor_pid_lab_get_speed_snapshot"
+RPC_SPEED_SNAPSHOT = (
+    "motor_pid_lab_get_speed_snapshot_v4"
+)
 
 RPC_KEEPALIVE = "motor_pid_lab_keepalive"
 
@@ -52,10 +58,18 @@ MOTOR_INDEX = {
 
 MOTOR_PWM_MAX = 255
 
+WHEEL_DIAMETER_MM = 65.0
+
+RPM_TO_MMPS = math.pi * WHEEL_DIAMETER_MM / 60.0
+
 MAX_TARGET_RPM = 120.0
 
+MAX_TARGET_MMPS = MAX_TARGET_RPM * RPM_TO_MMPS
+
 MAX_KP = 50.0
+
 MAX_KI = 100.0
+
 MAX_KD = 10.0
 
 CONTROL_MODES = {
@@ -74,20 +88,17 @@ logger = logging.getLogger(__name__)
 class MCUService:
 
     """
-    @description : 管理 Linux 与 STM32U585 之间的 RPC 通信
+    @description : 管理 Linux 与 STM32U585 的 RPC 通信
     """
 
     def __init__(self, rpc_call=None):
-
         """
-        @description : 初始化 MCU 服务
+        @description : 初始化 MCU 通信服务
         @param rpc_call : 可选 RPC 调用函数
         """
 
         if rpc_call is None:
-
             from arduino.app_utils import Bridge
-
             rpc_call = Bridge.call
 
         if not callable(rpc_call):
@@ -118,7 +129,6 @@ class MCUService:
         reachable=False,
         motion_ready=False
     ):
-
         """
         @description : 创建统一 MCU 状态
         @return : MCU 状态字典
@@ -138,21 +148,17 @@ class MCUService:
         }
 
     def _save_status(self, status):
-
         """
         @description : 更新 MCU 状态缓存
-        @param status : 最新状态
+        @param status : MCU 状态
         @return : 更新后的状态
         """
 
         with self._status_lock:
-
             self._status = dict(status)
-
             return dict(self._status)
 
     def get_status(self):
-
         """
         @description : 获取当前 MCU 状态
         @return : MCU 状态字典
@@ -162,10 +168,9 @@ class MCUService:
             return dict(self._status)
 
     def is_ready(self):
-
         """
-        @description : 判断 MCU 运动控制接口是否就绪
-        @return : true 表示就绪
+        @description : 检查 MCU 是否就绪
+        @return : bool
         """
 
         status = self.get_status()
@@ -177,12 +182,13 @@ class MCUService:
             and status["motion_ready"] is True
         )
 
-    def _mark_rpc_error(self, message, reachable=False):
-
+    def _mark_rpc_error(
+        self,
+        message,
+        reachable=False
+    ):
         """
         @description : 保存 RPC 异常状态
-        @param message : 异常说明
-        @param reachable : MCU 是否可达
         """
 
         previous = self.get_status()
@@ -202,12 +208,11 @@ class MCUService:
     # =================================================
 
     def _call(self, method, *args):
-
         """
         @description : 执行 Arduino Bridge RPC
         @param method : RPC 方法名称
         @param args : RPC 参数
-        @return : RPC 返回值及调用耗时
+        @return : RPC 返回值与耗时
         """
 
         with self._rpc_lock:
@@ -228,9 +233,8 @@ class MCUService:
         return result, latency_ms
 
     def _require_ready(self):
-
         """
-        @description : 检查 MCU 是否就绪
+        @description : 检查 MCU 就绪状态
         """
 
         if not self.is_ready():
@@ -242,12 +246,8 @@ class MCUService:
         *args,
         require_ready=True
     ):
-
         """
-        @description : 执行控制指令并验证返回值
-        @param method : RPC 方法名称
-        @param args : RPC 参数
-        @param require_ready : 是否要求 MCU 就绪
+        @description : 执行电机控制指令
         @return : 指令执行结果
         """
 
@@ -261,18 +261,11 @@ class MCUService:
                 *args
             )
 
-        except TimeoutError:
+        except Exception as error:
 
             self._mark_rpc_error(
-                f"RPC timed out: {method}"
-            )
-
-            raise
-
-        except Exception:
-
-            self._mark_rpc_error(
-                f"RPC failed: {method}"
+                f"RPC failed: {method}: {error}",
+                reachable=not isinstance(error, TimeoutError)
             )
 
             raise
@@ -294,23 +287,29 @@ class MCUService:
 
     @staticmethod
     def _get_motor_index(motor_id):
-
         """
-        @description : 获取电机索引
+        @description : 获取 MCU 电机索引
         @param motor_id : M1 或 M2
-        @return : MCU 电机索引
+        @return : 电机索引
         """
 
-        if motor_id not in MOTOR_INDEX:
+        if (
+            not isinstance(motor_id, str)
+            or motor_id not in MOTOR_INDEX
+        ):
             raise ValueError("Invalid motor ID.")
 
         return MOTOR_INDEX[motor_id]
 
     @staticmethod
-    def _validate_number(value, minimum, maximum, name):
-
+    def _validate_number(
+        value,
+        minimum,
+        maximum,
+        name
+    ):
         """
-        @description : 验证有限数值及范围
+        @description : 验证数值类型及范围
         @return : 验证后的浮点数
         """
 
@@ -323,7 +322,6 @@ class MCUService:
             raise ValueError(f"{name} must be finite.")
 
         if not minimum <= value <= maximum:
-
             raise ValueError(
                 f"{name} must be between "
                 f"{minimum} and {maximum}."
@@ -332,15 +330,14 @@ class MCUService:
         return value
 
     # =================================================
-    # 7. 编码器状态解析
+    # 7. 编码器快照解析
     # =================================================
 
     def _parse_encoder_snapshot(self, result):
-
         """
-        @description : 解析编码器及驱动器 CSV 数据
-        @param result : MCU 返回数据
-        @return : 编码器及驱动器状态
+        @description : 解析编码器与驱动器状态
+        @param result : MCU 返回的 CSV 数据
+        @return : 编码器状态字典
         """
 
         if not isinstance(result, str):
@@ -349,12 +346,9 @@ class MCUService:
         parts = result.split(",")
 
         if len(parts) != 6:
-            raise ValueError("Invalid encoder snapshot length.")
-
-        values = [
-            int(value.strip())
-            for value in parts
-        ]
+            raise ValueError(
+                "Invalid encoder snapshot length."
+            )
 
         (
             m1_count,
@@ -363,7 +357,7 @@ class MCUService:
             driver_fault,
             m1_pwm,
             m2_pwm
-        ) = values
+        ) = [int(value.strip()) for value in parts]
 
         if driver_enabled not in (0, 1):
             raise ValueError("Invalid driver enabled state.")
@@ -387,14 +381,13 @@ class MCUService:
         }
 
     # =================================================
-    # 8. PID 状态解析
+    # 8. RPC V4 速度快照解析
     # =================================================
 
     def _parse_speed_snapshot(self, result):
-
         """
-        @description : 解析 MCU 双轮 PID 状态
-        @param result : MCU 返回的 CSV 数据
+        @description : 解析双轮 PID 原生速度状态
+        @param result : 23 字段 CSV 数据
         @return : 双轮 PID 状态字典
         """
 
@@ -403,9 +396,10 @@ class MCUService:
 
         parts = result.split(",")
 
-        # 1 个采样周期字段 + 每个电机 8 个字段
-        if len(parts) != 17:
-            raise ValueError("Invalid PID snapshot length.")
+        if len(parts) != 23:
+            raise ValueError(
+                "Invalid RPC V4 speed snapshot length."
+            )
 
         sample_interval_ms = float(parts[0])
 
@@ -419,27 +413,33 @@ class MCUService:
 
         for motor_id, offset in (
             ("M1", 1),
-            ("M2", 9)
+            ("M2", 12)
         ):
 
             mode = int(parts[offset])
 
-            target_rpm = float(parts[offset + 1])
+            target_mmps = float(parts[offset + 1])
 
-            actual_rpm = float(parts[offset + 2])
+            actual_mmps = float(parts[offset + 2])
 
-            error_rpm = float(parts[offset + 3])
+            error_mmps = float(parts[offset + 3])
 
-            pwm = int(parts[offset + 4])
+            target_rpm = float(parts[offset + 4])
 
-            kp = float(parts[offset + 5])
+            actual_rpm = float(parts[offset + 5])
 
-            ki = float(parts[offset + 6])
+            error_rpm = float(parts[offset + 6])
 
-            kd = float(parts[offset + 7])
+            pwm = int(parts[offset + 7])
+
+            kp = float(parts[offset + 8])
+
+            ki = float(parts[offset + 9])
+
+            kd = float(parts[offset + 10])
 
             if mode not in CONTROL_MODES:
-                raise ValueError("Invalid speed control mode.")
+                raise ValueError("Invalid control mode.")
 
             if abs(pwm) > MOTOR_PWM_MAX:
                 raise ValueError("Invalid PID PWM.")
@@ -447,6 +447,9 @@ class MCUService:
             if not all(
                 math.isfinite(value)
                 for value in (
+                    target_mmps,
+                    actual_mmps,
+                    error_mmps,
                     target_rpm,
                     actual_rpm,
                     error_rpm,
@@ -456,6 +459,14 @@ class MCUService:
                 )
             ):
                 raise ValueError("Invalid PID numeric value.")
+
+            # 允许 CSV 浮点数格式化产生的微小误差
+            self._validate_number(
+                target_mmps,
+                -MAX_TARGET_MMPS - 0.001,
+                MAX_TARGET_MMPS + 0.001,
+                "target_mmps"
+            )
 
             self._validate_number(
                 target_rpm,
@@ -470,10 +481,19 @@ class MCUService:
 
             motors[motor_id] = {
                 "mode": CONTROL_MODES[mode],
+
+                # MCU 原生 mm/s 速度
+                "target_mmps": target_mmps,
+                "actual_mmps": actual_mmps,
+                "error_mmps": error_mmps,
+
+                # MCU 原生 RPM 数据
                 "target_rpm": target_rpm,
                 "actual_rpm": actual_rpm,
                 "error_rpm": error_rpm,
+
                 "pwm": pwm,
+
                 "kp": kp,
                 "ki": ki,
                 "kd": kd
@@ -489,9 +509,8 @@ class MCUService:
     # =================================================
 
     def probe(self):
-
         """
-        @description : 检测协议版本、编码器及 PID 接口
+        @description : 检测 MCU 协议和遥测接口
         @return : MCU 当前状态
         """
 
@@ -533,7 +552,7 @@ class MCUService:
             return self._save_status(
                 self._create_status(
                     "connected",
-                    "MCU motion and PID interfaces ready.",
+                    "MCU RPC V4 speed interfaces ready.",
                     rpc_version=version,
                     latency_ms=round(
                         version_latency
@@ -577,10 +596,9 @@ class MCUService:
     # =================================================
 
     def get_encoder_counts(self):
-
         """
-        @description : 获取双轮编码器及驱动器状态
-        @return : 编码器状态字典
+        @description : 获取双轮编码器状态
+        @return : 编码器快照
         """
 
         self._require_ready()
@@ -607,10 +625,9 @@ class MCUService:
             raise
 
     def get_speed_snapshot(self):
-
         """
-        @description : 获取 MCU 双轮速度 PID 状态
-        @return : PID 状态字典
+        @description : 获取双轮速度 PID 状态
+        @return : PID 快照
         """
 
         self._require_ready()
@@ -641,20 +658,16 @@ class MCUService:
     # =================================================
 
     def enable_driver(self):
-
         """
         @description : 使能电机驱动器
         @return : 执行结果
         """
 
-        return self._call_motor(
-            RPC_MOTOR_ENABLE
-        )
+        return self._call_motor(RPC_MOTOR_ENABLE)
 
     def disable_driver(self):
-
         """
-        @description : 停止双轮并关闭驱动器
+        @description : 停止电机并关闭驱动器
         @return : 执行结果
         """
 
@@ -664,27 +677,22 @@ class MCUService:
         )
 
     def keepalive(self):
-
         """
         @description : 更新 MCU 控制心跳
         @return : 执行结果
         """
 
-        return self._call_motor(
-            RPC_KEEPALIVE,
-            require_ready=False
-        )
+        return self._call_motor(RPC_KEEPALIVE)
 
     # =================================================
     # 12. 开环 PWM 控制
     # =================================================
 
     def set_motor_pwm(self, motor_id, pwm):
-
         """
-        @description : 设置指定电机有符号 PWM
+        @description : 设置指定电机开环 PWM
         @param motor_id : M1 或 M2
-        @param pwm : -255 至 255
+        @param pwm : 有符号 PWM
         @return : 执行结果
         """
 
@@ -703,15 +711,45 @@ class MCUService:
         )
 
     # =================================================
-    # 13. 速度闭环控制
+    # 13. 原生 mm/s 速度控制
     # =================================================
 
-    def set_speed_target(self, motor_id, target_rpm):
-
+    def set_speed_target_mmps(
+        self,
+        motor_id,
+        target_mmps
+    ):
         """
-        @description : 设置指定电机闭环目标转速
+        @description : 设置指定电机目标线速度
         @param motor_id : M1 或 M2
-        @param target_rpm : 有符号目标转速
+        @param target_mmps : 目标速度，单位 mm/s
+        @return : 执行结果
+        """
+
+        motor = self._get_motor_index(motor_id)
+
+        target_mmps = self._validate_number(
+            target_mmps,
+            -MAX_TARGET_MMPS,
+            MAX_TARGET_MMPS,
+            "target_mmps"
+        )
+
+        return self._call_motor(
+            RPC_SPEED_SET_TARGET_MMPS,
+            motor,
+            target_mmps
+        )
+
+    def set_speed_target(
+        self,
+        motor_id,
+        target_rpm
+    ):
+        """
+        @description : 设置目标转速，兼容 RPM 接口
+        @param motor_id : M1 或 M2
+        @param target_rpm : 目标转速
         @return : 执行结果
         """
 
@@ -730,10 +768,15 @@ class MCUService:
             target_rpm
         )
 
-    def set_speed_pid(self, motor_id, kp, ki, kd):
-
+    def set_speed_pid(
+        self,
+        motor_id,
+        kp,
+        ki,
+        kd
+    ):
         """
-        @description : 设置指定电机 PID 参数
+        @description : 更新指定电机 PID 参数
         @param motor_id : M1 或 M2
         @param kp : 比例系数
         @param ki : 积分系数
@@ -744,9 +787,7 @@ class MCUService:
         motor = self._get_motor_index(motor_id)
 
         kp = self._validate_number(kp, 0, MAX_KP, "kp")
-
         ki = self._validate_number(ki, 0, MAX_KI, "ki")
-
         kd = self._validate_number(kd, 0, MAX_KD, "kd")
 
         return self._call_motor(
@@ -762,7 +803,6 @@ class MCUService:
     # =================================================
 
     def stop_motor(self, motor_id):
-
         """
         @description : 停止指定电机
         @param motor_id : M1 或 M2
@@ -776,9 +816,8 @@ class MCUService:
         )
 
     def stop_all_motors(self):
-
         """
-        @description : 停止左右两个电机
+        @description : 停止全部电机
         @return : 执行结果
         """
 

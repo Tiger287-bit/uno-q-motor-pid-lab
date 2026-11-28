@@ -100,6 +100,7 @@ SECTIONS
         *(.rodata._ZN12_GLOBAL__N_1L20RPC_ENCODER_SNAPSHOTE)
         *(.rodata._ZN12_GLOBAL__N_1L20RPC_PROTOCOL_VERSIONE)
         *(.rodata._ZN12_GLOBAL__N_1L20RPC_SPEED_SET_TARGETE)
+        *(.rodata._ZN12_GLOBAL__N_1L25RPC_SPEED_SET_TARGET_MMPSE)
         *(.rodata._ZN13BridgeMonitorILj512EE5_readEj.str1.1)
         *(.rodata._ZN13BridgeMonitorILj512EE5writeEPKhj.str1.1)
         *(.rodata._ZN13BridgeMonitorILj512EEcvbEv.str1.1)

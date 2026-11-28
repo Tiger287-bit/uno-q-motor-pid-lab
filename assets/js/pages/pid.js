@@ -1,5 +1,6 @@
 /*
- * @description : 双轮增量式 PID 调试页面
+ * @description : Motor PID Lab 双轮增量式 PID 调试页面
+ *                使用原生 mm/s 速度控制及反馈
  */
 
 import {
@@ -43,27 +44,41 @@ import {
 // 1. 页面配置
 // =====================================================
 
+const MOTOR_IDS = ["M1", "M2"];
+
 const MAX_SPEED_MMPS = Math.floor(
     rpmToMmps(PID_CONFIG.maxTargetRPM)
 );
 
-const MODE_LABELS = {
-    stop: "停止",
-    pwm: "开环 PWM",
-    pid: "增量式 PID"
-};
+const DEFAULT_SPEED_MMPS = 100;
 
-const CHART_COLORS = {
+const MODE_LABELS = Object.freeze({
+
+    stop: "停止",
+
+    pwm: "开环 PWM",
+
+    pid: "增量式 PID"
+
+});
+
+const CHART_COLORS = Object.freeze({
+
     target: "#f59e0b",
+
     actual: "#39c5bb",
+
     pwm: "#60a5fa",
+
     grid: "#303b4b",
+
     text: "#94a3b8"
-};
+
+});
 
 
 // =====================================================
-// 2. 页面状态
+// 2. 页面运行状态
 // =====================================================
 
 const pageState = {
@@ -75,13 +90,19 @@ const pageState = {
     lastTelemetryAt: 0,
 
     samples: {
+
         M1: [],
+
         M2: []
+
     },
 
     gainsInitialized: {
+
         M1: false,
+
         M2: false
+
     },
 
     pending: new Map()
@@ -94,12 +115,13 @@ const pageState = {
 // =====================================================
 
 /*
- * @description : 创建实时指标
+ * @description : 创建实时指标组件
  * @return      : HTML 字符串
  */
 function metric(id, label, unit) {
 
     return `
+
         <div class="pid-metric">
 
             <span class="pid-metric-label">
@@ -107,41 +129,50 @@ function metric(id, label, unit) {
             </span>
 
             <div class="pid-metric-content">
+
                 <strong id="${id}">--</strong>
+
                 <span>${unit}</span>
+
             </div>
 
         </div>
+
     `;
 
 }
 
+
 /*
- * @description : 创建 PID 参数输入框
+ * @description : 创建 PID 参数输入组件
  * @return      : HTML 字符串
  */
 function gainInput(id, name, value, maximum) {
 
     return `
+
         <label class="pid-input-field">
 
             <span>${name.toUpperCase()}</span>
 
-            <input type="number"
-                   id="${id}-${name}"
-                   data-gain="${id}"
-                   min="0"
-                   max="${maximum}"
-                   step="0.01"
-                   value="${value}">
+            <input
+                type="number"
+                id="${id}-${name}"
+                data-gain="${id}"
+                min="0"
+                max="${maximum}"
+                step="0.0001"
+                value="${value}">
 
         </label>
+
     `;
 
 }
 
+
 /*
- * @description : 创建单轮 PID 调试卡片
+ * @description : 创建指定电机 PID 调试卡片
  * @param motor : 电机配置
  * @return      : HTML 字符串
  */
@@ -150,35 +181,67 @@ function createMotorCard(motor) {
     const id = motor.id;
 
     return `
+
         <article class="pid-motor-card">
 
             <header class="pid-card-header">
 
                 <div>
+
                     <span class="pid-card-eyebrow">
                         ${motor.side.toUpperCase()} WHEEL
                     </span>
+
                     <h3>${id} · ${motor.label}</h3>
+
                 </div>
 
-                <span id="${id}-mode"
-                      class="pid-mode-badge">--</span>
+                <span
+                    id="${id}-mode"
+                    class="pid-mode-badge">
+                    --
+                </span>
 
             </header>
 
+
             <section class="pid-metrics">
 
-                ${metric(`${id}-target-mmps`, "目标速度", "mm/s")}
+                ${metric(
+                    `${id}-target-mmps`,
+                    "目标速度",
+                    "mm/s"
+                )}
 
-                ${metric(`${id}-actual-mmps`, "实际速度", "mm/s")}
+                ${metric(
+                    `${id}-actual-mmps`,
+                    "实际速度",
+                    "mm/s"
+                )}
 
-                ${metric(`${id}-error-mmps`, "速度误差", "mm/s")}
+                ${metric(
+                    `${id}-error-mmps`,
+                    "速度误差",
+                    "mm/s"
+                )}
 
-                ${metric(`${id}-pwm`, "输出 PWM", "/ 255")}
+                ${metric(
+                    `${id}-pwm`,
+                    "输出 PWM",
+                    "/ 255"
+                )}
 
-                ${metric(`${id}-target-rpm`, "目标转速", "RPM")}
+                ${metric(
+                    `${id}-target-rpm`,
+                    "目标转速",
+                    "RPM"
+                )}
 
-                ${metric(`${id}-actual-rpm`, "实际转速", "RPM")}
+                ${metric(
+                    `${id}-actual-rpm`,
+                    "实际转速",
+                    "RPM"
+                )}
 
             </section>
 
@@ -199,20 +262,24 @@ function createMotorCard(motor) {
 
                         <span>目标速度 / mm/s</span>
 
-                        <input type="number"
-                               id="${id}-target"
-                               data-target="${id}"
-                               min="${-MAX_SPEED_MMPS}"
-                               max="${MAX_SPEED_MMPS}"
-                               step="1"
-                               value="100">
+                        <input
+                            type="number"
+                            id="${id}-target"
+                            data-target="${id}"
+                            min="${-MAX_SPEED_MMPS}"
+                            max="${MAX_SPEED_MMPS}"
+                            step="1"
+                            value="${DEFAULT_SPEED_MMPS}">
 
                     </label>
 
-                    <button class="motor-control-button is-primary"
-                            data-action="set-target"
-                            data-motor="${id}">
+                    <button
+                        class="motor-control-button is-primary"
+                        data-action="set-target"
+                        data-motor="${id}">
+
                         应用目标速度
+
                     </button>
 
                 </div>
@@ -220,7 +287,15 @@ function createMotorCard(motor) {
                 <p class="pid-field-note">
 
                     对应转速：
-                    <strong id="${id}-rpm-preview">29.38</strong>
+
+                    <strong id="${id}-rpm-preview">
+
+                        ${formatMetric(
+                            mmpsToRpm(DEFAULT_SPEED_MMPS)
+                        )}
+
+                    </strong>
+
                     RPM。反向调试前请先停止电机。
 
                 </p>
@@ -231,55 +306,73 @@ function createMotorCard(motor) {
             <section class="pid-control-section">
 
                 <div class="pid-section-heading">
+
                     <h4>增量式 PID 参数</h4>
+
                     <span>Controller Gains</span>
+
                 </div>
 
                 <div class="pid-gain-grid">
 
                     ${gainInput(
-                        id, "kp",
+                        id,
+                        "kp",
                         PID_CONFIG.defaultKp,
                         PID_CONFIG.maxKp
                     )}
 
                     ${gainInput(
-                        id, "ki",
+                        id,
+                        "ki",
                         PID_CONFIG.defaultKi,
                         PID_CONFIG.maxKi
                     )}
 
                     ${gainInput(
-                        id, "kd",
+                        id,
+                        "kd",
                         PID_CONFIG.defaultKd,
                         PID_CONFIG.maxKd
                     )}
 
                 </div>
 
-                <div id="${id}-active-gains"
-                     class="pid-active-gains">
+                <div
+                    id="${id}-active-gains"
+                    class="pid-active-gains">
+
                     MCU 当前参数：--
+
                 </div>
 
                 <div class="pid-card-actions">
 
-                    <button class="motor-control-button is-primary"
-                            data-action="set-gains"
-                            data-motor="${id}">
+                    <button
+                        class="motor-control-button is-primary"
+                        data-action="set-gains"
+                        data-motor="${id}">
+
                         应用 PID 参数
+
                     </button>
 
-                    <button class="motor-control-button"
-                            data-action="load-gains"
-                            data-motor="${id}">
+                    <button
+                        class="motor-control-button"
+                        data-action="load-gains"
+                        data-motor="${id}">
+
                         读取当前参数
+
                     </button>
 
-                    <button class="motor-control-button"
-                            data-action="stop"
-                            data-motor="${id}">
+                    <button
+                        class="motor-control-button"
+                        data-action="stop"
+                        data-motor="${id}">
+
                         停止电机
+
                     </button>
 
                 </div>
@@ -290,21 +383,29 @@ function createMotorCard(motor) {
             <section class="pid-chart-section">
 
                 <div class="pid-section-heading">
+
                     <h4>线速度响应曲线</h4>
+
                     <span>mm/s</span>
+
                 </div>
 
                 <div class="pid-chart-legend">
+
                     <span class="pid-legend-target">
                         目标速度
                     </span>
+
                     <span class="pid-legend-actual">
                         实际速度
                     </span>
+
                 </div>
 
-                <canvas id="${id}-speed-chart"
-                        class="pid-chart">
+                <canvas
+                    id="${id}-speed-chart"
+                    class="pid-chart">
+
                 </canvas>
 
             </section>
@@ -313,59 +414,77 @@ function createMotorCard(motor) {
             <section class="pid-chart-section">
 
                 <div class="pid-section-heading">
+
                     <h4>PWM 输出曲线</h4>
+
                     <span>PWM</span>
+
                 </div>
 
                 <div class="pid-chart-legend">
+
                     <span class="pid-legend-pwm">
                         输出 PWM
                     </span>
+
                 </div>
 
-                <canvas id="${id}-pwm-chart"
-                        class="pid-chart pid-chart-small">
+                <canvas
+                    id="${id}-pwm-chart"
+                    class="pid-chart pid-chart-small">
+
                 </canvas>
 
             </section>
 
         </article>
+
     `;
 
 }
 
+
 /*
- * @description : 创建 PID 调试页面
+ * @description : 创建双轮 PID 调试页面
  * @return      : HTML 字符串
  */
 function createPage() {
 
     return `
-        <section id="page-pid"
-                 class="page-view pid-page"
-                 data-page="pid"
-                 hidden
-                 aria-hidden="true">
+
+        <section
+            id="page-pid"
+            class="page-view pid-page"
+            data-page="pid"
+            hidden
+            aria-hidden="true">
 
             <div class="page-header">
 
                 <div class="page-header-info">
 
                     <span class="page-eyebrow">
+
                         CONTROL SYSTEM / INCREMENTAL PID
+
                     </span>
 
                     <h2 class="page-title">
+
                         双轮速度 PID 调试
+
                     </h2>
 
                     <p class="page-description">
-                        基于编码器线速度反馈的双轮增量式 PID 控制。
+
+                        基于编码器线速度反馈的增量式 PID 控制。
+
                     </p>
 
                 </div>
 
             </div>
+
 
             <div class="page-body pid-page-body">
 
@@ -374,102 +493,162 @@ function createPage() {
                     <div class="pid-toolbar-header">
 
                         <div>
+
                             <h3>速度控制管理</h3>
-                            <p>Dual Wheel Speed Controller</p>
+
+                            <p>
+                                Dual Wheel Speed Controller
+                            </p>
+
                         </div>
 
                         <div class="pid-status-group">
 
-                            <span id="pid-link"
-                                  class="motor-status-badge">
+                            <span
+                                id="pid-link"
+                                class="motor-status-badge">
+
                                 MCU 未连接
+
                             </span>
 
-                            <span id="pid-driver"
-                                  class="motor-status-badge">
+                            <span
+                                id="pid-driver"
+                                class="motor-status-badge">
+
                                 状态未知
+
                             </span>
 
                         </div>
 
                     </div>
 
+
                     <div class="pid-toolbar-actions">
 
-                        <button class="motor-control-button is-primary"
-                                data-action="enable">
+                        <button
+                            class="motor-control-button is-primary"
+                            data-action="enable">
+
                             使能驱动器
+
                         </button>
 
-                        <button class="motor-control-button"
-                                data-action="stop-all">
+                        <button
+                            class="motor-control-button"
+                            data-action="stop-all">
+
                             双轮停止
+
                         </button>
 
-                        <button class="motor-control-button is-danger"
-                                data-action="disable">
+                        <button
+                            class="motor-control-button is-danger"
+                            data-action="disable">
+
                             紧急停止
+
                         </button>
 
-                        <button class="motor-control-button"
-                                data-action="clear">
+                        <button
+                            class="motor-control-button"
+                            data-action="clear">
+
                             清空曲线
+
                         </button>
 
                     </div>
+
 
                     <div class="pid-system-metrics">
 
                         <span>
+
                             轮径
+
                             <strong>
+
                                 ${HARDWARE_CONFIG.chassis.wheelDiameter} mm
+
                             </strong>
+
                         </span>
 
                         <span>
+
                             CPR
+
                             <strong>
+
                                 ${HARDWARE_CONFIG.encoder.cpr}
+
                             </strong>
+
                         </span>
 
                         <span>
-                            目标速度限制
+
+                            目标速度范围
+
                             <strong>
+
                                 ±${MAX_SPEED_MMPS} mm/s
+
                             </strong>
+
                         </span>
 
                         <span>
+
                             MCU 控制周期
-                            <strong id="pid-interval">--</strong>
+
+                            <strong id="pid-interval">
+                                --
+                            </strong>
+
                         </span>
 
                         <span>
+
                             RPC 延迟
-                            <strong id="pid-latency">--</strong>
+
+                            <strong id="pid-latency">
+                                --
+                            </strong>
+
                         </span>
 
                     </div>
 
                 </section>
 
+
                 <section class="pid-wheel-grid">
+
                     ${MOTOR_LIST.map(createMotorCard).join("")}
+
                 </section>
+
 
                 <section class="pid-toolbar">
 
-                    <div id="pid-feedback"
-                         class="motor-command-status"
-                         data-level="info">
+                    <div
+                        id="pid-feedback"
+                        class="motor-command-status"
+                        data-level="info">
+
                         等待操作
+
                     </div>
 
                     <p class="pid-safety-note">
-                        首次调试请保持机器人架空。
-                        调节参数前建议先停止对应电机。
+
+                        首次调试请将机器人架空，
+                        从低速和较小 PID 参数开始测试。
+                        反向运行或大幅调整参数前请先停止电机。
+
                     </p>
 
                 </section>
@@ -477,17 +656,18 @@ function createPage() {
             </div>
 
         </section>
+
     `;
 
 }
 
 
 // =====================================================
-// 4. 页面辅助接口
+// 4. 页面辅助函数
 // =====================================================
 
 /*
- * @description : 查询页面元素
+ * @description : 查询页面 DOM 元素
  * @return      : DOM 元素
  */
 function query(selector) {
@@ -496,29 +676,83 @@ function query(selector) {
 
 }
 
+
 /*
- * @description : 判断遥测状态
+ * @description : 验证单轮原生速度遥测
+ * @param data  : 单轮遥测对象
  * @return      : true 表示数据有效
  */
-function isReady() {
+function validateMotorTelemetry(data) {
 
-    return isSocketConnected() &&
-        getState().connection.mcu.status === MCU_STATUS.CONNECTED &&
-        pageState.telemetry !== null &&
-        performance.now() - pageState.lastTelemetryAt < 1000;
+    if (
+        !data ||
+        !Object.hasOwn(MODE_LABELS, data.mode)
+    ) {
+
+        return false;
+
+    }
+
+    return [
+
+        data.target_mmps,
+        data.actual_mmps,
+        data.error_mmps,
+
+        data.target_rpm,
+        data.actual_rpm,
+        data.error_rpm,
+
+        data.kp,
+        data.ki,
+        data.kd
+
+    ].every(Number.isFinite) &&
+
+        Number.isInteger(data.pwm) &&
+
+        Math.abs(data.pwm) <= PWM_CONFIG.max;
 
 }
 
+
 /*
- * @description : 判断 PID 页面是否可见
+ * @description : 检查 MCU 通信及遥测有效性
+ * @return      : true 表示控制就绪
+ */
+function isReady() {
+
+    return (
+
+        isSocketConnected() &&
+
+        getState().connection.mcu.status ===
+            MCU_STATUS.CONNECTED &&
+
+        pageState.telemetry !== null &&
+
+        performance.now() -
+            pageState.lastTelemetryAt < 1000
+
+    );
+
+}
+
+
+/*
+ * @description : 检查当前 PID 页面是否可见
  * @return      : true 表示页面可见
  */
 function isVisible() {
 
-    return !pageState.root.hidden &&
+    return Boolean(pageState.root) &&
+
+        !pageState.root.hidden &&
+
         document.visibilityState === "visible";
 
 }
+
 
 /*
  * @description : 更新控制台反馈
@@ -533,9 +767,10 @@ function feedback(message, level = "info") {
 
 }
 
+
 /*
  * @description : 读取并验证数值输入
- * @return      : 输入数值
+ * @return      : 有效输入数值
  */
 function readNumber(selector, min, max) {
 
@@ -548,7 +783,9 @@ function readNumber(selector, min, max) {
     ) {
 
         throw new RangeError(
+
             `输入值必须位于 ${min} 至 ${max} 之间`
+
         );
 
     }
@@ -559,7 +796,7 @@ function readNumber(selector, min, max) {
 
 
 // =====================================================
-// 5. PID 控制指令
+// 5. 速度 PID 控制指令
 // =====================================================
 
 /*
@@ -569,29 +806,39 @@ function readNumber(selector, min, max) {
  */
 function setTargetSpeed(id) {
 
-    const speed = readNumber(
+    const targetMmps = readNumber(
+
         `#${id}-target`,
+
         -MAX_SPEED_MMPS,
+
         MAX_SPEED_MMPS
+
     );
 
-    if (speed === 0) {
+    if (targetMmps === 0) {
 
         return stopMotor(id);
 
     }
 
+    // 直接发送 mm/s，不再转换为 RPM
     return sendMCUCommand(
-        "pid.set_target",
+
+        "pid.set_target_mmps",
+
         {
+
             motor_id: id,
 
-            // 兼容原 RPC 接口
-            target_rpm: mmpsToRpm(speed)
+            target_mmps: targetMmps
+
         }
+
     );
 
 }
+
 
 /*
  * @description : 设置指定电机 PID 参数
@@ -601,54 +848,76 @@ function setTargetSpeed(id) {
 function setGains(id) {
 
     return sendMCUCommand(
+
         "pid.set_gains",
+
         {
+
             motor_id: id,
 
             kp: readNumber(
+
                 `#${id}-kp`,
+
                 0,
+
                 PID_CONFIG.maxKp
+
             ),
 
             ki: readNumber(
+
                 `#${id}-ki`,
+
                 0,
+
                 PID_CONFIG.maxKi
+
             ),
 
             kd: readNumber(
+
                 `#${id}-kd`,
+
                 0,
+
                 PID_CONFIG.maxKd
+
             )
+
         }
+
     );
 
 }
 
+
 /*
  * @description : 读取 MCU 当前 PID 参数
+ * @param id    : 电机编号
  */
 function loadGains(id) {
 
-    const data = pageState.telemetry?.motors?.[id];
+    const data =
+        pageState.telemetry?.motors?.[id];
 
-    if (!data) return;
+    if (!validateMotorTelemetry(data)) {
+
+        return;
+
+    }
 
     for (const name of ["kp", "ki", "kd"]) {
 
-        if (Number.isFinite(data[name])) {
-
-            query(`#${id}-${name}`).value = data[name];
-
-        }
+        query(`#${id}-${name}`).value =
+            data[name];
 
     }
 
     pageState.gainsInitialized[id] = true;
 
 }
+
 
 /*
  * @description : 关闭驱动器
@@ -657,23 +926,37 @@ function loadGains(id) {
 function disableDriver() {
 
     const id =
+
         `pid-disable-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
     sendMessage({
-        version: COMMUNICATION_CONFIG.socketio.protocolVersion,
+
+        version:
+            COMMUNICATION_CONFIG.socketio.protocolVersion,
+
         type: "command",
+
         command: "motor.disable",
+
         request_id: id,
+
         timestamp: Date.now(),
+
         payload: {}
+
     });
 
     return id;
 
 }
 
+
+// =====================================================
+// 6. 控制指令确认
+// =====================================================
+
 /*
- * @description : 执行指令并等待确认
+ * @description : 执行控制指令并等待 ACK
  */
 function execute(action) {
 
@@ -685,7 +968,13 @@ function execute(action) {
 
             pageState.pending.delete(id);
 
-            feedback("指令确认超时", "error");
+            feedback(
+
+                "指令确认超时，实际电机状态未确认。",
+
+                "error"
+
+            );
 
         }, PID_CONFIG.commandTimeout);
 
@@ -701,66 +990,109 @@ function execute(action) {
 
 }
 
+
 /*
- * @description : 处理指令确认
+ * @description : 处理控制指令 ACK
  */
 function handleAck(message) {
 
     const id = message.request_id;
 
-    if (!pageState.pending.has(id)) return;
+    if (!pageState.pending.has(id)) {
 
-    clearTimeout(pageState.pending.get(id));
+        return;
+
+    }
+
+    clearTimeout(
+
+        pageState.pending.get(id)
+
+    );
 
     pageState.pending.delete(id);
 
     const payload = message.payload ?? {};
 
+    if (payload.success !== true) {
+
+        feedback(
+
+            payload.message ?? "控制指令执行失败",
+
+            "error"
+
+        );
+
+        return;
+
+    }
+
+    const labels = {
+
+        "motor.enable": "驱动器使能成功",
+
+        "motor.disable": "驱动器已关闭",
+
+        "motor.stop": "电机已停止",
+
+        "motor.stop_all": "双轮已停止",
+
+        "pid.set_target_mmps": "目标速度设置成功",
+
+        "pid.set_gains": "PID 参数设置成功"
+
+    };
+
     feedback(
-        payload.success
-            ? `MCU 已确认：${payload.command}`
-            : payload.message ?? "指令执行失败",
-        payload.success ? "success" : "error"
+
+        labels[payload.command] ??
+
+        `MCU 已确认：${payload.command}`,
+
+        "success"
+
     );
 
 }
 
 
 // =====================================================
-// 6. 遥测数据处理
+// 7. 实时遥测数据
 // =====================================================
 
 /*
- * @description : 记录速度和 PWM 曲线采样
+ * @description : 记录速度及 PWM 曲线数据
+ * @param id    : 电机编号
+ * @param data  : 单轮遥测
+ * @param now   : 采样接收时间
  */
-function recordSample(id, data) {
+function recordSample(id, data, now) {
 
     const speed = getWheelSpeed(data);
-
-    if (![
-        speed.targetMMPS,
-        speed.actualMMPS,
-        data.pwm
-    ].every(Number.isFinite)) {
-
-        return;
-
-    }
-
-    const now = performance.now();
 
     const samples = pageState.samples[id];
 
     samples.push({
+
         time: now,
+
         target: speed.targetMMPS,
+
         actual: speed.actualMMPS,
+
         pwm: data.pwm
+
     });
 
     while (
-        samples.length > TELEMETRY_CONFIG.maxDataPoints ||
-        samples[0]?.time < now - PID_CONFIG.chartWindow
+
+        samples.length >
+            TELEMETRY_CONFIG.maxDataPoints ||
+
+        samples[0]?.time <
+            now - PID_CONFIG.chartWindow
+
     ) {
 
         samples.shift();
@@ -769,37 +1101,66 @@ function recordSample(id, data) {
 
 }
 
+
 /*
- * @description : 接收双轮速度 PID 遥测
+ * @description : 处理 MCU 原生速度遥测
  */
 function handleTelemetry(event) {
 
     const payload = event?.payload ?? event;
 
-    if (!payload?.motors) return;
+    if (
+        !payload?.motors ||
+        payload.speed_unit !== "mm/s" ||
+        typeof payload.driver_enabled !== "boolean" ||
+        typeof payload.driver_fault !== "boolean" ||
+        !MOTOR_IDS.every(
+            id => validateMotorTelemetry(
+                payload.motors[id]
+            )
+        )
+    ) {
+
+        pageState.telemetry = null;
+
+        feedback(
+
+            "速度遥测格式异常，请检查 RPC V4 版本。",
+
+            "error"
+
+        );
+
+        render();
+
+        return;
+
+    }
+
+    const now = performance.now();
 
     pageState.telemetry = payload;
 
-    pageState.lastTelemetryAt = performance.now();
+    pageState.lastTelemetryAt = now;
 
-    for (const id of ["M1", "M2"]) {
+    for (const id of MOTOR_IDS) {
 
         const data = payload.motors[id];
 
-        if (!data || !Object.hasOwn(MODE_LABELS, data.mode)) {
-
-            continue;
-
-        }
-
         const speed = getWheelSpeed(data);
 
+        // 保留现有 Store 的 RPM 兼容结构
         try {
 
             setPIDState(id, {
+
                 enabled:
+
                     data.mode === "pid" &&
-                    payload.driver_enabled === true,
+
+                    payload.driver_enabled === true &&
+
+                    !payload.driver_fault,
 
                 mode: data.mode,
 
@@ -816,13 +1177,17 @@ function handleTelemetry(event) {
                 ki: data.ki,
 
                 kd: data.kd
+
             });
 
         } catch (error) {
 
             console.warn(
-                "[PID Page] Invalid state:",
+
+                "[PID Page] Invalid Store state:",
+
                 error
+
             );
 
         }
@@ -835,7 +1200,7 @@ function handleTelemetry(event) {
 
         if (isVisible()) {
 
-            recordSample(id, data);
+            recordSample(id, data, now);
 
         }
 
@@ -844,6 +1209,7 @@ function handleTelemetry(event) {
     render();
 
 }
+
 
 /*
  * @description : 处理 MCU 通信状态变化
@@ -854,9 +1220,13 @@ function handleStatus(event) {
 
         pageState.telemetry = null;
 
-        pageState.gainsInitialized.M1 = false;
+        pageState.lastTelemetryAt = 0;
 
-        pageState.gainsInitialized.M2 = false;
+        for (const id of MOTOR_IDS) {
+
+            pageState.gainsInitialized[id] = false;
+
+        }
 
         for (const timer of pageState.pending.values()) {
 
@@ -866,7 +1236,13 @@ function handleStatus(event) {
 
         pageState.pending.clear();
 
-        feedback("MCU 未连接，运动状态无法确认", "warning");
+        feedback(
+
+            "MCU 未连接，运动状态无法确认。",
+
+            "warning"
+
+        );
 
     }
 
@@ -876,7 +1252,7 @@ function handleStatus(event) {
 
 
 // =====================================================
-// 7. 实时曲线
+// 8. Canvas 实时曲线
 // =====================================================
 
 /*
@@ -892,7 +1268,11 @@ function drawChart(id, type) {
 
     const height = canvas.clientHeight;
 
-    if (width < 80 || height < 60) return;
+    if (width < 80 || height < 60) {
+
+        return;
+
+    }
 
     const ratio = window.devicePixelRatio || 1;
 
@@ -901,8 +1281,11 @@ function drawChart(id, type) {
     const pixelHeight = Math.round(height * ratio);
 
     if (
+
         canvas.width !== pixelWidth ||
+
         canvas.height !== pixelHeight
+
     ) {
 
         canvas.width = pixelWidth;
@@ -913,6 +1296,12 @@ function drawChart(id, type) {
 
     const ctx = canvas.getContext("2d");
 
+    if (!ctx) {
+
+        return;
+
+    }
+
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
     ctx.clearRect(0, 0, width, height);
@@ -922,7 +1311,9 @@ function drawChart(id, type) {
     const duration = PID_CONFIG.chartWindow;
 
     const samples = pageState.samples[id].filter(
+
         sample => sample.time >= now - duration
+
     );
 
     const plot = {
@@ -937,21 +1328,35 @@ function drawChart(id, type) {
 
     };
 
-    const plotWidth = plot.right - plot.left;
+    const plotWidth =
+        plot.right - plot.left;
 
-    const plotHeight = plot.bottom - plot.top;
+    const plotHeight =
+        plot.bottom - plot.top;
 
-    // 速度坐标轴自动适配数据
+    if (plotWidth <= 0 || plotHeight <= 0) {
+
+        return;
+
+    }
+
+    // 速度轴自动适配当前数据
     let limit = PWM_CONFIG.max;
 
     if (type === "speed") {
 
         const maximum = Math.max(
+
             50,
+
             ...samples.flatMap(sample => [
+
                 Math.abs(sample.target),
+
                 Math.abs(sample.actual)
+
             ])
+
         );
 
         limit = Math.ceil(maximum / 50) * 50;
@@ -959,21 +1364,34 @@ function drawChart(id, type) {
     }
 
     const x = timestamp =>
+
         plot.left +
+
         (timestamp - now + duration) /
+
         duration * plotWidth;
 
     const y = value =>
+
         plot.bottom -
+
         (value + limit) /
+
         (2 * limit) * plotHeight;
 
-    // 绘制纵轴网格
+
+    // -----------------------------------------
+    // 8.1 绘制纵轴网格
+    // -----------------------------------------
+
     ctx.font = "11px monospace";
+
+    ctx.lineWidth = 1;
 
     for (let i = 0; i <= 4; i++) {
 
-        const value = limit - i * limit / 2;
+        const value =
+            limit - i * limit / 2;
 
         const py = y(value);
 
@@ -994,19 +1412,29 @@ function drawChart(id, type) {
         ctx.textBaseline = "middle";
 
         ctx.fillText(
+
             value.toFixed(0),
+
             plot.left - 6,
+
             py
+
         );
 
     }
 
-    // 绘制时间轴网格
+
+    // -----------------------------------------
+    // 8.2 绘制时间轴网格
+    // -----------------------------------------
+
     for (let i = 0; i <= 6; i++) {
 
-        const px = plot.left + plotWidth * i / 6;
+        const px =
+            plot.left + plotWidth * i / 6;
 
-        const seconds = -(duration / 1000) * (1 - i / 6);
+        const seconds =
+            -(duration / 1000) * (1 - i / 6);
 
         ctx.strokeStyle = CHART_COLORS.grid;
 
@@ -1025,30 +1453,50 @@ function drawChart(id, type) {
         ctx.textBaseline = "top";
 
         ctx.fillText(
+
             `${seconds.toFixed(0)}s`,
+
             px,
+
             plot.bottom + 8
+
         );
 
     }
 
-    // 限制曲线绘制区域
+
+    // -----------------------------------------
+    // 8.3 限制曲线绘制区域
+    // -----------------------------------------
+
     ctx.save();
 
     ctx.beginPath();
 
     ctx.rect(
+
         plot.left,
+
         plot.top,
+
         plotWidth,
+
         plotHeight
+
     );
 
     ctx.clip();
 
     const series = type === "speed"
+
         ? ["target", "actual"]
+
         : ["pwm"];
+
+
+    // -----------------------------------------
+    // 8.4 绘制实时曲线
+    // -----------------------------------------
 
     for (const key of series) {
 
@@ -1062,13 +1510,24 @@ function drawChart(id, type) {
 
         for (const sample of samples) {
 
+            if (!Number.isFinite(sample[key])) {
+
+                previous = null;
+
+                continue;
+
+            }
+
             const px = x(sample.time);
 
             const py = y(sample[key]);
 
             if (
+
                 previous === null ||
+
                 sample.time - previous > 500
+
             ) {
 
                 ctx.moveTo(px, py);
@@ -1091,14 +1550,19 @@ function drawChart(id, type) {
 
 }
 
+
 /*
- * @description : 刷新双轮曲线
+ * @description : 刷新双轮实时曲线
  */
 function renderCharts() {
 
-    if (!isVisible()) return;
+    if (!isVisible()) {
 
-    for (const id of ["M1", "M2"]) {
+        return;
+
+    }
+
+    for (const id of MOTOR_IDS) {
 
         drawChart(id, "speed");
 
@@ -1110,109 +1574,169 @@ function renderCharts() {
 
 
 // =====================================================
-// 8. 页面渲染
+// 9. 页面状态渲染
 // =====================================================
 
 /*
- * @description : 刷新单轮速度指标
+ * @description : 更新指定电机实时速度指标
  */
 function renderMotor(id, ready) {
 
     const data = ready
-        ? pageState.telemetry.motors[id] ?? {}
+
+        ? pageState.telemetry.motors[id]
+
         : {};
 
     const speed = getWheelSpeed(data);
 
     const values = {
 
-        [`${id}-target-mmps`]: speed.targetMMPS,
+        [`${id}-target-mmps`]:
+            speed.targetMMPS,
 
-        [`${id}-actual-mmps`]: speed.actualMMPS,
+        [`${id}-actual-mmps`]:
+            speed.actualMMPS,
 
-        [`${id}-error-mmps`]: speed.errorMMPS,
+        [`${id}-error-mmps`]:
+            speed.errorMMPS,
 
-        [`${id}-target-rpm`]: speed.targetRPM,
+        [`${id}-target-rpm`]:
+            speed.targetRPM,
 
-        [`${id}-actual-rpm`]: speed.actualRPM
+        [`${id}-actual-rpm`]:
+            speed.actualRPM
 
     };
 
     for (const [elementId, value] of Object.entries(values)) {
 
         query(`#${elementId}`).textContent =
+
             formatMetric(value);
 
     }
 
     query(`#${id}-pwm`).textContent =
+
         formatMetric(data.pwm, 0);
 
     const mode = query(`#${id}-mode`);
 
-    mode.textContent = MODE_LABELS[data.mode] ?? "--";
+    mode.textContent =
 
-    mode.dataset.mode = data.mode ?? "unknown";
+        MODE_LABELS[data.mode] ?? "--";
+
+    mode.dataset.mode =
+
+        data.mode ?? "unknown";
 
     query(`#${id}-active-gains`).textContent =
+
         `MCU 当前参数：` +
-        `Kp=${formatMetric(data.kp, 3)} / ` +
-        `Ki=${formatMetric(data.ki, 3)} / ` +
-        `Kd=${formatMetric(data.kd, 3)}`;
+
+        `Kp=${formatMetric(data.kp, 4)} / ` +
+
+        `Ki=${formatMetric(data.ki, 4)} / ` +
+
+        `Kd=${formatMetric(data.kd, 4)}`;
 
 }
+
 
 /*
  * @description : 刷新 PID 页面状态
  */
 function render() {
 
-    if (!pageState.root) return;
+    if (!pageState.root) {
+
+        return;
+
+    }
 
     const ready = isReady();
 
     const enabled =
-        ready && pageState.telemetry.driver_enabled === true;
+
+        ready &&
+
+        pageState.telemetry.driver_enabled === true;
 
     const fault =
-        ready && pageState.telemetry.driver_fault === true;
+
+        ready &&
+
+        pageState.telemetry.driver_fault === true;
 
     const link = query("#pid-link");
 
     link.textContent =
+
         ready ? "MCU 已连接" : "等待遥测";
 
     link.className =
-        `motor-status-badge ${ready ? "is-online" : "is-offline"}`;
+
+        `motor-status-badge ${
+            ready ? "is-online" : "is-offline"
+        }`;
 
     const driver = query("#pid-driver");
 
     driver.textContent =
+
         !ready ? "状态未知" :
+
         fault ? "驱动器故障" :
-        enabled ? "驱动器已使能" : "驱动器休眠";
+
+        enabled ? "驱动器已使能" :
+
+        "驱动器休眠";
 
     driver.className =
+
         `motor-status-badge ${
+
             fault ? "is-fault" :
-            enabled ? "is-online" : "is-idle"
+
+            enabled ? "is-online" :
+
+            "is-idle"
+
         }`;
 
     query("#pid-interval").textContent =
+
         `${formatMetric(
-            ready ? pageState.telemetry.pid_sample_interval_ms : null
+
+            ready
+
+                ? pageState.telemetry.pid_sample_interval_ms
+
+                : null
+
         )} ms`;
 
     query("#pid-latency").textContent =
+
         `${formatMetric(
-            ready ? pageState.telemetry.pid_rpc_latency_ms : null
+
+            ready
+
+                ? pageState.telemetry.pid_rpc_latency_ms
+
+                : null
+
         )} ms`;
 
     query('[data-action="enable"]').disabled =
+
         !ready || enabled || fault;
 
     pageState.root.querySelectorAll(
+
         '[data-action="set-target"]'
+
     ).forEach(button => {
 
         button.disabled = !enabled || fault;
@@ -1220,7 +1744,11 @@ function render() {
     });
 
     pageState.root.querySelectorAll(
-        '[data-action="set-gains"],[data-action="load-gains"]'
+
+        '[data-action="set-gains"],' +
+
+        '[data-action="load-gains"]'
+
     ).forEach(button => {
 
         button.disabled = !ready || fault;
@@ -1228,18 +1756,24 @@ function render() {
     });
 
     pageState.root.querySelectorAll(
+
         '[data-action="stop"],' +
+
         '[data-action="stop-all"],' +
+
         '[data-action="disable"]'
+
     ).forEach(button => {
 
         button.disabled = !isSocketConnected();
 
     });
 
-    renderMotor("M1", ready);
+    for (const id of MOTOR_IDS) {
 
-    renderMotor("M2", ready);
+        renderMotor(id, ready);
+
+    }
 
     renderCharts();
 
@@ -1247,62 +1781,107 @@ function render() {
 
 
 // =====================================================
-// 9. 页面交互
+// 10. 页面交互事件
 // =====================================================
 
 /*
- * @description : 处理 PID 控制按钮
+ * @description : 处理 PID 调试按钮操作
  */
 function handleClick(event) {
 
-    const button = event.target.closest("[data-action]");
+    const button = event.target.closest(
 
-    if (!button || button.disabled) return;
+        "[data-action]"
+
+    );
+
+    if (!button || button.disabled) {
+
+        return;
+
+    }
 
     const id = button.dataset.motor;
 
     switch (button.dataset.action) {
 
         case "enable":
-            execute(() => sendMCUCommand("motor.enable"));
+
+            execute(
+
+                () => sendMCUCommand("motor.enable")
+
+            );
+
             break;
 
         case "disable":
+
             execute(disableDriver);
+
             break;
 
         case "stop-all":
+
             execute(stopAllMotors);
+
             break;
 
         case "stop":
-            execute(() => stopMotor(id));
+
+            execute(
+
+                () => stopMotor(id)
+
+            );
+
             break;
 
         case "set-target":
-            execute(() => setTargetSpeed(id));
+
+            execute(
+
+                () => setTargetSpeed(id)
+
+            );
+
             break;
 
         case "set-gains":
-            execute(() => setGains(id));
+
+            execute(
+
+                () => setGains(id)
+
+            );
+
             break;
 
         case "load-gains":
+
             loadGains(id);
+
             break;
 
         case "clear":
-            pageState.samples.M1 = [];
-            pageState.samples.M2 = [];
+
+            for (const motorId of MOTOR_IDS) {
+
+                pageState.samples[motorId] = [];
+
+            }
+
             renderCharts();
+
             break;
 
     }
 
 }
 
+
 /*
- * @description : 更新 RPM 换算预览
+ * @description : 处理目标速度及 PID 参数输入
  */
 function handleInput(event) {
 
@@ -1314,9 +1893,13 @@ function handleInput(event) {
 
     if (targetId) {
 
+        // RPM 仅用于输入预览
         query(`#${targetId}-rpm-preview`).textContent =
+
             formatMetric(
+
                 mmpsToRpm(input.valueAsNumber)
+
             );
 
     }
@@ -1331,7 +1914,7 @@ function handleInput(event) {
 
 
 // =====================================================
-// 10. 页面初始化
+// 11. 页面初始化
 // =====================================================
 
 /*
@@ -1340,23 +1923,38 @@ function handleInput(event) {
  */
 export function initializePIDPage() {
 
-    if (pageState.root) return true;
+    if (pageState.root) {
 
-    const container = document.getElementById("page-container");
+        return true;
 
-    if (!container) return false;
+    }
 
+    const container =
+
+        document.getElementById("page-container");
+
+    if (!container) {
+
+        return false;
+
+    }
+
+    // 加载页面样式
     const link = document.createElement("link");
 
     link.rel = "stylesheet";
 
     link.href = new URL(
+
         "../../css/pages/pid.css",
+
         import.meta.url
+
     ).href;
 
     document.head.appendChild(link);
 
+    // 创建页面 DOM
     const wrapper = document.createElement("div");
 
     wrapper.innerHTML = createPage();
@@ -1365,47 +1963,88 @@ export function initializePIDPage() {
 
     container.appendChild(pageState.root);
 
-    const navigation =
-        document.querySelector('[data-route="pid"]');
+    // 启用 PID 页面导航
+    const navigation = document.querySelector(
+
+        '[data-route="pid"]'
+
+    );
 
     navigation?.removeAttribute("disabled");
 
     navigation?.removeAttribute("aria-disabled");
 
-    pageState.root.addEventListener("click", handleClick);
+    // 注册交互事件
+    pageState.root.addEventListener(
 
-    pageState.root.addEventListener("input", handleInput);
+        "click",
 
+        handleClick
+
+    );
+
+    pageState.root.addEventListener(
+
+        "input",
+
+        handleInput
+
+    );
+
+    // 订阅 MCU 实时事件
     subscribeMCUEvent(
+
         MCU_EVENTS.TELEMETRY,
+
         handleTelemetry
+
     );
 
     subscribeMCUEvent(
+
         MCU_EVENTS.ACK,
+
         handleAck
+
     );
 
     subscribeMCUEvent(
+
         MCU_EVENTS.STATUS,
+
         handleStatus
+
     );
 
     subscribeMCUEvent(
+
         MCU_EVENTS.TRANSPORT_ERROR,
+
         error => {
 
-            feedback(error.message ?? "通信异常", "error");
+            feedback(
+
+                error.message ?? "通信异常",
+
+                "error"
+
+            );
 
             render();
 
         }
+
     );
 
+    // 页面切换时重新渲染
     subscribe((state, previousState) => {
 
         if (
-            state.app.currentPage !== previousState.app.currentPage
+
+            state.app.currentPage !==
+
+            previousState.app.currentPage
+
         ) {
 
             requestAnimationFrame(render);
@@ -1414,11 +2053,23 @@ export function initializePIDPage() {
 
     });
 
-    window.addEventListener("resize", renderCharts);
+    // 窗口尺寸变化
+    window.addEventListener(
 
+        "resize",
+
+        renderCharts
+
+    );
+
+    // 定期检查遥测有效性
     setInterval(() => {
 
-        if (isVisible()) render();
+        if (isVisible()) {
+
+            render();
+
+        }
 
     }, 250);
 

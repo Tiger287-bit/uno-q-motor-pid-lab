@@ -20,11 +20,11 @@ namespace
 constexpr char RPC_PROTOCOL_VERSION[] =
     "motor_pid_lab_protocol_version";
 
-constexpr char RPC_ENCODER_SNAPSHOT[] =
-    "motor_pid_lab_get_encoder_snapshot";
-
 constexpr char RPC_ENCODER_COUNTS[] =
     "motor_pid_lab_get_encoder_counts";
+
+constexpr char RPC_ENCODER_SNAPSHOT[] =
+    "motor_pid_lab_get_encoder_snapshot";
 
 constexpr char RPC_MOTOR_STATE[] =
     "motor_pid_lab_motor_state";
@@ -44,14 +44,20 @@ constexpr char RPC_MOTOR_STOP[] =
 constexpr char RPC_MOTOR_STOP_ALL[] =
     "motor_pid_lab_motor_stop_all";
 
+// 保留 RPM 兼容接口
 constexpr char RPC_SPEED_SET_TARGET[] =
     "motor_pid_lab_set_speed_target";
+
+// 原生 mm/s 速度接口
+constexpr char RPC_SPEED_SET_TARGET_MMPS[] =
+    "motor_pid_lab_set_speed_target_mmps";
 
 constexpr char RPC_SPEED_SET_PID[] =
     "motor_pid_lab_set_speed_pid";
 
+// V4 双单位速度快照
 constexpr char RPC_SPEED_SNAPSHOT[] =
-    "motor_pid_lab_get_speed_snapshot";
+    "motor_pid_lab_get_speed_snapshot_v4";
 
 constexpr char RPC_KEEPALIVE[] =
     "motor_pid_lab_keepalive";
@@ -69,7 +75,7 @@ uint32_t lastHeartbeatTime = 0;
 // =====================================================
 
 /*
- * @description : 停止双轮并关闭电机驱动器
+ * @description : 停止双轮并关闭驱动器
  */
 static void emergencyStop()
 {
@@ -82,7 +88,7 @@ static void emergencyStop()
 
 /*
  * @description : 检查当前运动控制是否有效
- * @return      : true 表示允许电机运动
+ * @return      : true 表示允许运动
  */
 static bool motionAllowed()
 {
@@ -99,14 +105,17 @@ static bool motionAllowed()
     if (bspMotorFaultActive())
     {
         emergencyStop();
+
         return false;
     }
 
-    uint32_t elapsed = millis() - lastHeartbeatTime;
+    const uint32_t elapsed =
+        millis() - lastHeartbeatTime;
 
     if (elapsed >= MCU_CONTROL_TIMEOUT_MS)
     {
         emergencyStop();
+
         return false;
     }
 
@@ -127,11 +136,11 @@ static uint32_t rpcGetProtocolVersion()
 }
 
 // =====================================================
-// 4. 编码器数据
+// 4. 编码器状态
 // =====================================================
 
 /*
- * @description : 获取双轮编码器累计计数
+ * @description : 获取双轮累计编码器计数
  * @return      : [ready, m1_count, m2_count]
  */
 static MsgPack::arr_t<int32_t> rpcGetEncoderCounts()
@@ -139,10 +148,8 @@ static MsgPack::arr_t<int32_t> rpcGetEncoderCounts()
     int32_t m1Count = 0;
     int32_t m2Count = 0;
 
-    bool ready = bspEncoderGetCounts(
-        m1Count,
-        m2Count
-    );
+    const bool ready =
+        bspEncoderGetCounts(m1Count, m2Count);
 
     MsgPack::arr_t<int32_t> result;
 
@@ -154,7 +161,7 @@ static MsgPack::arr_t<int32_t> rpcGetEncoderCounts()
 }
 
 /*
- * @description : 获取电机驱动器及双轮 PWM 状态
+ * @description : 获取驱动器及双轮 PWM 状态
  * @return      : [enabled, fault, m1_pwm, m2_pwm]
  */
 static MsgPack::arr_t<int32_t> rpcGetMotorState()
@@ -167,8 +174,14 @@ static MsgPack::arr_t<int32_t> rpcGetMotorState()
 
     MsgPack::arr_t<int32_t> result;
 
-    result.push_back(bspMotorIsEnabled() ? 1 : 0);
-    result.push_back(bspMotorFaultActive() ? 1 : 0);
+    result.push_back(
+        bspMotorIsEnabled() ? 1 : 0
+    );
+
+    result.push_back(
+        bspMotorFaultActive() ? 1 : 0
+    );
+
     result.push_back(m1State.pwm);
     result.push_back(m2State.pwm);
 
@@ -176,8 +189,8 @@ static MsgPack::arr_t<int32_t> rpcGetMotorState()
 }
 
 /*
- * @description : 获取编码器及电机完整状态
- * @return      : CSV 格式状态数据
+ * @description : 获取编码器及驱动器完整状态
+ * @return      : 6 字段 CSV 字符串
  */
 static String rpcGetEncoderSnapshot()
 {
@@ -205,26 +218,24 @@ static String rpcGetEncoderSnapshot()
     payload.reserve(96);
 
     payload += String(static_cast<long>(m1Count));
-    payload += ",";
 
+    payload += ",";
     payload += String(static_cast<long>(m2Count));
-    payload += ",";
 
+    payload += ",";
     payload += String(
         static_cast<int>(bspMotorIsEnabled())
     );
 
     payload += ",";
-
     payload += String(
         static_cast<int>(bspMotorFaultActive())
     );
 
     payload += ",";
-
     payload += String(m1State.pwm);
-    payload += ",";
 
+    payload += ",";
     payload += String(m2State.pwm);
 
     return payload;
@@ -235,7 +246,7 @@ static String rpcGetEncoderSnapshot()
 // =====================================================
 
 /*
- * @description : 使能电机驱动器并启动控制超时保护
+ * @description : 使能驱动器并启动心跳保护
  * @return      : 1 表示成功，0 表示失败
  */
 static uint8_t rpcMotorEnable()
@@ -265,8 +276,8 @@ static uint8_t rpcMotorEnable()
 }
 
 /*
- * @description : 停止双轮并关闭驱动器
- * @return      : 1 表示执行完成
+ * @description : 关闭驱动器
+ * @return      : 1 表示执行成功
  */
 static uint8_t rpcMotorDisable()
 {
@@ -280,8 +291,8 @@ static uint8_t rpcMotorDisable()
 // =====================================================
 
 /*
- * @description : 更新运动控制心跳
- * @return      : 1 表示成功，0 表示控制未使能
+ * @description : 刷新运动控制心跳
+ * @return      : 1 表示成功，0 表示失败
  */
 static uint8_t rpcKeepalive()
 {
@@ -301,7 +312,7 @@ static uint8_t rpcKeepalive()
 
 /*
  * @description : 设置指定电机开环 PWM
- * @param motor : 0 为 M1 右轮，1 为 M2 左轮
+ * @param motor : 电机编号
  * @param pwm   : 有符号 PWM
  * @return      : 1 表示成功，0 表示失败
  */
@@ -322,6 +333,7 @@ static uint8_t rpcMotorSetPWM(
     if (pwm == 0)
     {
         appSpeedPidStop(motor);
+
         return 1;
     }
 
@@ -341,7 +353,7 @@ static uint8_t rpcMotorSetPWM(
 // =====================================================
 
 /*
- * @description : 停止指定电机并清除 PID 状态
+ * @description : 停止指定电机
  * @param motor : 电机编号
  * @return      : 1 表示成功，0 表示失败
  */
@@ -358,8 +370,8 @@ static uint8_t rpcMotorStop(uint8_t motor)
 }
 
 /*
- * @description : 停止左右两个电机
- * @return      : 1 表示执行完成
+ * @description : 停止全部电机
+ * @return      : 1 表示执行成功
  */
 static uint8_t rpcMotorStopAll()
 {
@@ -369,32 +381,33 @@ static uint8_t rpcMotorStopAll()
 }
 
 // =====================================================
-// 9. 速度 PID 控制
+// 9. 速度闭环控制
 // =====================================================
 
 /*
- * @description     : 设置指定电机闭环目标转速
- * @param motor     : 电机编号
- * @param targetRpm : 目标转速，单位 RPM
- * @return          : 1 表示成功，0 表示失败
+ * @description : 设置目标线速度
+ * @param motor : 电机编号
+ * @param targetMmps : 目标速度，单位 mm/s
+ * @return      : 1 表示成功，0 表示失败
  */
-static uint8_t rpcSetSpeedTarget(
+static uint8_t rpcSetSpeedTargetMMPS(
     uint8_t motor,
-    float targetRpm
+    float targetMmps
 )
 {
     if (
         motor >= MOTOR_COUNT ||
-        !isfinite(targetRpm) ||
-        fabsf(targetRpm) > SPEED_PID_MAX_TARGET_RPM
+        !isfinite(targetMmps) ||
+        fabsf(targetMmps) > SPEED_PID_MAX_TARGET_MMPS
     )
     {
         return 0;
     }
 
-    if (fabsf(targetRpm) < 0.001f)
+    if (fabsf(targetMmps) < 0.001f)
     {
         appSpeedPidStop(motor);
+
         return 1;
     }
 
@@ -403,10 +416,35 @@ static uint8_t rpcSetSpeedTarget(
         return 0;
     }
 
-    return appSpeedPidSetTargetRPM(
+    return appSpeedPidSetTargetMMPS(
         motor,
-        targetRpm
+        targetMmps
     ) ? 1 : 0;
+}
+
+/*
+ * @description : 设置目标转速，兼容旧接口
+ * @param motor : 电机编号
+ * @param targetRpm : 目标转速，单位 RPM
+ * @return      : 1 表示成功，0 表示失败
+ */
+static uint8_t rpcSetSpeedTarget(
+    uint8_t motor,
+    float targetRpm
+)
+{
+    if (
+        !isfinite(targetRpm) ||
+        fabsf(targetRpm) > SPEED_PID_MAX_TARGET_RPM
+    )
+    {
+        return 0;
+    }
+
+    return rpcSetSpeedTargetMMPS(
+        motor,
+        targetRpm * RPM_TO_MMPS
+    );
 }
 
 /*
@@ -424,7 +462,10 @@ static uint8_t rpcSetSpeedPID(
     float kd
 )
 {
-    if (!rpcInitialized)
+    if (
+        !rpcInitialized ||
+        !appSpeedPidIsReady()
+    )
     {
         return 0;
     }
@@ -439,7 +480,7 @@ static uint8_t rpcSetSpeedPID(
 
 /*
  * @description : 获取双轮 PID 实时状态
- * @return      : CSV 格式 PID 状态数据
+ * @return      : V4 速度快照
  */
 static String rpcGetSpeedSnapshot()
 {
@@ -456,7 +497,7 @@ static String rpcGetSpeedSnapshot()
 // =====================================================
 
 /*
- * @description : 注册全部 MCU RPC 接口
+ * @description : 注册全部 RPC 方法
  * @return      : true 表示全部注册成功
  */
 bool mcuRpcInit()
@@ -524,6 +565,11 @@ bool mcuRpcInit()
     );
 
     registered &= Bridge.provide_safe(
+        RPC_SPEED_SET_TARGET_MMPS,
+        rpcSetSpeedTargetMMPS
+    );
+
+    registered &= Bridge.provide_safe(
         RPC_SPEED_SET_PID,
         rpcSetSpeedPID
     );
@@ -553,13 +599,14 @@ bool mcuRpcInit()
 // =====================================================
 
 /*
- * @description : 检查驱动器故障及控制心跳超时
+ * @description : 检查控制超时及驱动器故障
  */
 void mcuRpcUpdate()
 {
     if (!bspMotorIsEnabled())
     {
         controlActive = false;
+
         return;
     }
 

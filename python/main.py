@@ -1,10 +1,9 @@
 """
 @description : Motor PID Lab 应用入口
-             : 负责 WebUI、Socket.IO、MCU 控制及实时遥测
+             : 负责 WebUI、MCU 控制及实时遥测
 """
 
 import logging
-import math
 import time
 
 from threading import RLock
@@ -21,12 +20,16 @@ from core.protocol import (
     dispatch_message
 )
 
-from services.mcu_service import MCUService
+from services.mcu_service import (
+    MCUService,
+    MCU_RPC_VERSION,
+    WHEEL_DIAMETER_MM,
+    MAX_TARGET_MMPS
+)
 
 from services.encoder_telemetry_service import (
     EncoderTelemetryService,
-    ENCODER_CPR,
-    WHEEL_DIAMETER
+    ENCODER_CPR
 )
 
 
@@ -44,7 +47,6 @@ MCU_PROBE_INTERVAL = 2.0
 
 TELEMETRY_INTERVAL = 0.1
 
-# 客户端控制权过期时间，单位 s
 CONTROLLER_TIMEOUT = 1.5
 
 logger = logging.getLogger("motor_pid_lab")
@@ -54,9 +56,7 @@ logger = logging.getLogger("motor_pid_lab")
 # 2. 服务实例
 # =====================================================
 
-ui = WebUI(
-    port=WEBUI_PORT
-)
+ui = WebUI(port=WEBUI_PORT)
 
 mcu_service = MCUService()
 
@@ -83,15 +83,14 @@ _controller_last_seen = 0.0
 
 
 # =====================================================
-# 4. 标准状态及响应消息
+# 4. 标准响应消息
 # =====================================================
 
 def create_device_status(status=None):
-
     """
     @description : 创建设备状态消息
     @param status : 可选 MCU 状态
-    @return : 标准设备状态消息
+    @return : 标准状态消息
     """
 
     current_status = (
@@ -102,7 +101,8 @@ def create_device_status(status=None):
 
     current_status.update({
         "server": APP_NAME,
-        "server_version": APP_VERSION
+        "server_version": APP_VERSION,
+        "speed_unit": "mm/s"
     })
 
     return create_message(
@@ -117,7 +117,6 @@ def create_command_ack(
     result=None,
     message=None
 ):
-
     """
     @description : 创建控制指令确认消息
     @return : 标准 ACK 消息
@@ -134,18 +133,14 @@ def create_command_ack(
     if message is not None:
         payload["message"] = message
 
-    return create_message(
-        "ack",
-        payload
-    )
+    return create_message("ack", payload)
 
 
 # =====================================================
-# 5. 客户端控制权管理
+# 5. 客户端运动控制权管理
 # =====================================================
 
 def release_controller():
-
     """
     @description : 清除当前客户端控制权
     """
@@ -159,9 +154,8 @@ def release_controller():
 
 
 def require_controller(sid):
-
     """
-    @description : 检查客户端是否拥有运动控制权
+    @description : 检查客户端是否拥有有效控制权
     @param sid : Socket.IO 客户端 ID
     """
 
@@ -170,16 +164,34 @@ def require_controller(sid):
             "Current client does not own motion control."
         )
 
-    elapsed = time.monotonic() - _controller_last_seen
+    elapsed = (
+        time.monotonic() - _controller_last_seen
+    )
 
     if elapsed >= CONTROLLER_TIMEOUT:
-        raise RuntimeError("Motion control lease expired.")
+        raise RuntimeError(
+            "Motion control lease expired."
+        )
+
+
+def disable_and_release():
+    """
+    @description : 关闭驱动器并释放控制权
+    @return : 驱动器关闭结果
+    """
+
+    try:
+
+        return mcu_service.disable_driver()
+
+    finally:
+
+        release_controller()
 
 
 def enable_controller(sid):
-
     """
-    @description : 获取客户端控制权并使能驱动器
+    @description : 获取控制权并使能驱动器
     @param sid : Socket.IO 客户端 ID
     @return : 执行结果
     """
@@ -189,19 +201,20 @@ def enable_controller(sid):
 
     if _controller_sid is not None:
 
-        elapsed = time.monotonic() - _controller_last_seen
+        elapsed = (
+            time.monotonic() - _controller_last_seen
+        )
 
-        if _controller_sid != sid:
+        if (
+            _controller_sid != sid
+            and elapsed < CONTROLLER_TIMEOUT
+        ):
+            raise RuntimeError(
+                "Another client owns motion control."
+            )
 
-            if elapsed < CONTROLLER_TIMEOUT:
-
-                raise RuntimeError(
-                    "Another client owns motion control."
-                )
-
-            mcu_service.disable_driver()
-
-            release_controller()
+        if elapsed >= CONTROLLER_TIMEOUT:
+            disable_and_release()
 
     result = mcu_service.enable_driver()
 
@@ -212,21 +225,47 @@ def enable_controller(sid):
     return result
 
 
+def check_controller_timeout():
+    """
+    @description : 主动检查控制权超时和 MCU 状态
+    """
+
+    with _control_lock:
+
+        if _controller_sid is None:
+            return
+
+        expired = (
+            time.monotonic() - _controller_last_seen
+            >= CONTROLLER_TIMEOUT
+        )
+
+        if not expired and mcu_service.is_ready():
+            return
+
+        try:
+
+            disable_and_release()
+
+        except Exception as error:
+
+            logger.warning(
+                "Controller safety stop failed: %s",
+                error
+            )
+
+
 # =====================================================
 # 6. 客户端连接及断开
 # =====================================================
 
 def handle_connect(sid):
-
     """
-    @description : 处理客户端连接事件
+    @description : 处理客户端连接
     @param sid : Socket.IO 客户端 ID
     """
 
-    logger.info(
-        "Client connected: %s",
-        sid
-    )
+    logger.info("Client connected: %s", sid)
 
     try:
 
@@ -244,16 +283,12 @@ def handle_connect(sid):
 
 
 def handle_disconnect(sid):
-
     """
-    @description : 客户端断开时释放运动控制权
+    @description : 客户端断线时释放运动控制权
     @param sid : Socket.IO 客户端 ID
     """
 
-    logger.info(
-        "Client disconnected: %s",
-        sid
-    )
+    logger.info("Client disconnected: %s", sid)
 
     with _control_lock:
 
@@ -262,17 +297,14 @@ def handle_disconnect(sid):
 
         try:
 
-            mcu_service.disable_driver()
+            disable_and_release()
 
         except Exception:
 
             logger.warning(
-                "Disconnect stop failed; MCU timeout protection remains active."
+                "Disconnect stop failed; "
+                "MCU timeout protection remains active."
             )
-
-        finally:
-
-            release_controller()
 
 
 # =====================================================
@@ -280,7 +312,6 @@ def handle_disconnect(sid):
 # =====================================================
 
 def handle_hello(message):
-
     """
     @description : 处理应用协议握手
     @return : 当前设备状态
@@ -290,10 +321,9 @@ def handle_hello(message):
 
 
 def handle_test(message):
-
     """
     @description : 处理通信回环测试
-    @return : 回环测试结果
+    @return : 测试响应
     """
 
     return create_message(
@@ -307,7 +337,6 @@ def handle_test(message):
 
 
 def handle_ping(message):
-
     """
     @description : 处理通信延迟检测
     @return : Pong 响应
@@ -323,9 +352,8 @@ def handle_ping(message):
 
 
 def handle_device_status(message):
-
     """
-    @description : 获取当前 MCU 状态
+    @description : 获取 MCU 当前连接状态
     @return : 设备状态消息
     """
 
@@ -333,15 +361,14 @@ def handle_device_status(message):
 
 
 # =====================================================
-# 8. 控制心跳
+# 8. 运动控制心跳
 # =====================================================
 
 def handle_motion_heartbeat(sid, message):
-
     """
-    @description : 更新当前控制客户端的运动心跳
+    @description : 刷新当前客户端运动控制心跳
     @param sid : Socket.IO 客户端 ID
-    @return : 心跳处理结果
+    @return : 心跳确认消息
     """
 
     global _controller_last_seen
@@ -367,7 +394,15 @@ def handle_motion_heartbeat(sid, message):
 
         except Exception:
 
-            release_controller()
+            try:
+
+                disable_and_release()
+
+            except Exception:
+
+                logger.warning(
+                    "Heartbeat safety stop failed."
+                )
 
             success = False
 
@@ -378,9 +413,8 @@ def handle_motion_heartbeat(sid, message):
 
 
 def handle_motion_release(sid, message):
-
     """
-    @description : 主动释放运动控制权并停止电机
+    @description : 主动释放运动控制权
     @param sid : Socket.IO 客户端 ID
     @return : 控制权释放结果
     """
@@ -396,17 +430,13 @@ def handle_motion_release(sid, message):
 
         try:
 
-            mcu_service.disable_driver()
+            disable_and_release()
 
             success = True
 
         except Exception:
 
             success = False
-
-        finally:
-
-            release_controller()
 
         return create_message(
             "motion.release.ack",
@@ -415,15 +445,14 @@ def handle_motion_release(sid, message):
 
 
 # =====================================================
-# 9. 电机状态构建
+# 9. 构建电机状态
 # =====================================================
 
 def build_motor_snapshot(counts, speed=None):
-
     """
-    @description : 将 MCU 原始数据转换为双轮状态
+    @description : 构建双轮电机完整状态
     @param counts : 编码器及驱动器状态
-    @param speed : 可选 PID 状态
+    @param speed : MCU 速度 PID 状态
     @return : 双轮状态字典
     """
 
@@ -467,14 +496,18 @@ def build_motor_snapshot(counts, speed=None):
 
             motor.update(pid)
 
+            # RPM 兼容字段
             motor["rpm"] = pid["actual_rpm"]
 
+            # 原生 mm/s 速度
+            motor["linear_speed_mmps"] = (
+                pid["actual_mmps"]
+            )
+
+            # ROS 2 兼容的 m/s 速度
             motor["linear_speed_mps"] = round(
-                pid["actual_rpm"]
-                * math.pi
-                * WHEEL_DIAMETER
-                / 60.0,
-                5
+                pid["actual_mmps"] / 1000.0,
+                6
             )
 
         motors[motor_id] = motor
@@ -483,49 +516,41 @@ def build_motor_snapshot(counts, speed=None):
         "driver_enabled": counts["driver_enabled"],
         "driver_fault": counts["driver_fault"],
         "encoder_cpr": ENCODER_CPR,
+        "wheel_diameter_mm": WHEEL_DIAMETER_MM,
+        "speed_unit": "mm/s",
         "motors": motors
     }
 
 
 # =====================================================
-# 10. 实时遥测数据
+# 10. 构建实时遥测
 # =====================================================
 
 def build_telemetry(counts, speed):
-
     """
-    @description : 构建编码器及 PID 完整遥测数据
-    @param counts : MCU 编码器数据
-    @param speed : MCU PID 状态
-    @return : 标准实时遥测数据
+    @description : 合并编码器及 MCU PID 遥测
+    @param counts : 编码器快照
+    @param speed : MCU PID 快照
+    @return : 完整遥测消息
     """
 
+    # Linux 端保留累计计数及 CPS 采样
     telemetry = encoder_telemetry_service.update(
         counts
     )
 
-    snapshot = build_motor_snapshot(
-        counts,
-        speed
-    )
+    # MCU 的速度反馈作为最终速度数据来源
+    snapshot = build_motor_snapshot(counts, speed)
 
-    telemetry["driver_enabled"] = (
-        snapshot["driver_enabled"]
-    )
-
-    telemetry["driver_fault"] = (
-        snapshot["driver_fault"]
-    )
-
-    telemetry["encoder_cpr"] = ENCODER_CPR
-
-    telemetry["pid_sample_interval_ms"] = (
-        speed["sample_interval_ms"]
-    )
-
-    telemetry["pid_rpc_latency_ms"] = (
-        speed["latency_ms"]
-    )
+    telemetry.update({
+        "driver_enabled": snapshot["driver_enabled"],
+        "driver_fault": snapshot["driver_fault"],
+        "encoder_cpr": ENCODER_CPR,
+        "wheel_diameter_mm": WHEEL_DIAMETER_MM,
+        "speed_unit": "mm/s",
+        "pid_sample_interval_ms": speed["sample_interval_ms"],
+        "pid_rpc_latency_ms": speed["latency_ms"]
+    })
 
     for motor_id in ("M1", "M2"):
 
@@ -537,15 +562,14 @@ def build_telemetry(counts, speed):
 
 
 # =====================================================
-# 11. 电机业务控制
+# 11. 电机控制指令
 # =====================================================
 
 def handle_motor_command(sid, message):
-
     """
-    @description : 处理开环 PWM 及速度 PID 控制指令
-    @param sid : 客户端 ID
-    @param message : 标准控制消息
+    @description : 处理电机开环和闭环控制指令
+    @param sid : Socket.IO 客户端 ID
+    @param message : 控制消息
     @return : 控制指令 ACK
     """
 
@@ -563,13 +587,7 @@ def handle_motor_command(sid, message):
 
             if command == "motor.disable":
 
-                try:
-
-                    result = mcu_service.disable_driver()
-
-                finally:
-
-                    release_controller()
+                result = disable_and_release()
 
                 return create_command_ack(
                     command,
@@ -619,10 +637,7 @@ def handle_motor_command(sid, message):
             # -----------------------------------------
 
             if not mcu_service.is_ready():
-
-                raise RuntimeError(
-                    "MCU is not ready."
-                )
+                raise RuntimeError("MCU is not ready.")
 
             # -----------------------------------------
             # 11.3 驱动器使能
@@ -642,7 +657,7 @@ def handle_motor_command(sid, message):
                 )
 
             # -----------------------------------------
-            # 11.4 开环 PWM
+            # 11.4 开环 PWM 控制
             # -----------------------------------------
 
             if command == "motor.set_pwm":
@@ -655,14 +670,16 @@ def handle_motor_command(sid, message):
 
                 direction = payload.get("direction")
 
-                if type(pwm) is not int or not 0 <= pwm <= 255:
+                if (
+                    type(pwm) is not int
+                    or not 0 <= pwm <= 255
+                ):
+                    raise ValueError("PWM out of range.")
 
-                    raise ValueError(
-                        "PWM must be between 0 and 255."
-                    )
-
-                if direction not in ("forward", "reverse"):
-
+                if direction not in (
+                    "forward",
+                    "reverse"
+                ):
                     raise ValueError(
                         "Invalid motor direction."
                     )
@@ -695,20 +712,20 @@ def handle_motor_command(sid, message):
                 )
 
             # -----------------------------------------
-            # 11.5 PID 目标速度
+            # 11.5 原生 mm/s 速度控制
             # -----------------------------------------
 
-            if command == "pid.set_target":
+            if command == "pid.set_target_mmps":
 
                 require_controller(sid)
 
                 motor_id = payload.get("motor_id")
 
-                target_rpm = payload.get("target_rpm")
+                target_mmps = payload.get("target_mmps")
 
-                result = mcu_service.set_speed_target(
+                result = mcu_service.set_speed_target_mmps(
                     motor_id,
-                    target_rpm
+                    target_mmps
                 )
 
                 return create_command_ack(
@@ -717,8 +734,16 @@ def handle_motor_command(sid, message):
                     {
                         **result,
                         "motor_id": motor_id,
-                        "target_rpm": target_rpm
+                        "target_mmps": target_mmps
                     }
+                )
+
+            # 拒绝旧网页的 RPM 控制命令
+            if command == "pid.set_target":
+
+                raise ValueError(
+                    "Legacy RPM command is no longer supported. "
+                    "Please refresh the WebUI."
                 )
 
             # -----------------------------------------
@@ -733,9 +758,7 @@ def handle_motor_command(sid, message):
                 motor_id = payload.get("motor_id")
 
                 kp = payload.get("kp")
-
                 ki = payload.get("ki")
-
                 kd = payload.get("kd")
 
                 result = mcu_service.set_speed_pid(
@@ -758,7 +781,7 @@ def handle_motor_command(sid, message):
                 )
 
             # -----------------------------------------
-            # 11.7 实时状态请求
+            # 11.7 主动请求遥测
             # -----------------------------------------
 
             if command == "telemetry.request":
@@ -793,7 +816,7 @@ def handle_motor_command(sid, message):
 
 
 # =====================================================
-# 12. 消息路由表
+# 12. 消息路由
 # =====================================================
 
 MESSAGE_HANDLERS = {
@@ -805,33 +828,27 @@ MESSAGE_HANDLERS = {
 
 
 def handle_command(sid, message):
-
     """
     @description : Socket.IO 消息统一入口
     @param sid : 客户端 ID
-    @param message : 原始请求消息
+    @param message : 原始消息
     """
 
     handlers = {
         **MESSAGE_HANDLERS,
 
-        "command":
-            lambda request: handle_motor_command(
-                sid,
-                request
-            ),
+        "command": lambda request: handle_motor_command(
+            sid,
+            request
+        ),
 
-        "motion.heartbeat":
-            lambda request: handle_motion_heartbeat(
-                sid,
-                request
-            ),
+        "motion.heartbeat": lambda request: (
+            handle_motion_heartbeat(sid, request)
+        ),
 
-        "motion.release":
-            lambda request: handle_motion_release(
-                sid,
-                request
-            )
+        "motion.release": lambda request: (
+            handle_motion_release(sid, request)
+        )
     }
 
     response = dispatch_message(
@@ -839,7 +856,7 @@ def handle_command(sid, message):
         handlers
     )
 
-    # 心跳无需持续向前端发送 ACK
+    # 避免持续广播心跳确认消息
     if response.get("type") == "motion.heartbeat.ack":
         return
 
@@ -863,7 +880,6 @@ def handle_command(sid, message):
 # =====================================================
 
 def get_health():
-
     """
     @description : 获取应用及 MCU 健康状态
     @return : 系统健康信息
@@ -874,20 +890,23 @@ def get_health():
         "app": APP_NAME,
         "version": APP_VERSION,
         "protocol_version": PROTOCOL_VERSION,
+        "mcu_rpc_version": MCU_RPC_VERSION,
         "transport": "socket.io",
         "port": WEBUI_PORT,
         "encoder_cpr": ENCODER_CPR,
+        "wheel_diameter_mm": WHEEL_DIAMETER_MM,
+        "speed_unit": "mm/s",
+        "max_target_mmps": MAX_TARGET_MMPS,
         "mcu_ready": mcu_service.is_ready(),
         "mcu": mcu_service.get_status()
     }
 
 
 # =====================================================
-# 14. 广播 MCU 状态
+# 14. MCU 状态广播
 # =====================================================
 
 def publish_device_status(status):
-
     """
     @description : 广播 MCU 当前状态
     @param status : MCU 状态字典
@@ -931,9 +950,8 @@ def publish_device_status(status):
 # =====================================================
 
 def user_loop():
-
     """
-    @description : 定期探测 MCU 并广播实时遥测
+    @description : MCU 探测、控制安全及实时遥测
     """
 
     global _next_mcu_probe_at
@@ -942,8 +960,10 @@ def user_loop():
 
     cycle_started = time.monotonic()
 
-    # 定期检查 MCU 通信
+    # 检查客户端控制权超时
+    check_controller_timeout()
 
+    # 定期检测 MCU 通信
     if cycle_started >= _next_mcu_probe_at:
 
         try:
@@ -959,12 +979,10 @@ def user_loop():
         publish_device_status(status)
 
         _next_mcu_probe_at = (
-            time.monotonic()
-            + MCU_PROBE_INTERVAL
+            time.monotonic() + MCU_PROBE_INTERVAL
         )
 
-    # 采集实时遥测
-
+    # 读取实时遥测
     if mcu_service.is_ready():
 
         try:
@@ -999,6 +1017,8 @@ def user_loop():
 
             _latest_telemetry = None
 
+            check_controller_timeout()
+
             publish_device_status(
                 mcu_service.get_status()
             )
@@ -1028,25 +1048,23 @@ def user_loop():
 
         _latest_telemetry = None
 
-    # 控制遥测刷新周期
+        check_controller_timeout()
 
     elapsed = time.monotonic() - cycle_started
 
     remaining = TELEMETRY_INTERVAL - elapsed
 
     if remaining > 0:
-
         time.sleep(remaining)
 
 
 # =====================================================
-# 16. WebUI 初始化
+# 16. 应用初始化
 # =====================================================
 
 def initialize_webui():
-
     """
-    @description : 注册 WebUI 事件及 HTTP 接口
+    @description : 注册 WebUI 事件和 HTTP 接口
     """
 
     ui.on_connect(handle_connect)
@@ -1066,7 +1084,6 @@ def initialize_webui():
 
 
 def initialize_application():
-
     """
     @description : 初始化 Motor PID Lab
     """
@@ -1089,19 +1106,18 @@ def initialize_application():
         APP_VERSION
     )
 
-    logger.info(
-        "WebUI port: %s",
-        WEBUI_PORT
-    )
+    logger.info("WebUI port: %s", WEBUI_PORT)
+
+    logger.info("MCU RPC version: %s", MCU_RPC_VERSION)
+
+    logger.info("Encoder CPR: %s", ENCODER_CPR)
 
     logger.info(
-        "Encoder CPR: %s",
-        ENCODER_CPR
+        "Wheel diameter: %.1f mm",
+        WHEEL_DIAMETER_MM
     )
 
-    logger.info(
-        "Motor and speed PID services initialized."
-    )
+    logger.info("Primary speed unit: mm/s")
 
 
 # =====================================================
@@ -1109,18 +1125,14 @@ def initialize_application():
 # =====================================================
 
 def main():
-
     """
     @description : 启动 Motor PID Lab
     """
 
     initialize_application()
 
-    App.run(
-        user_loop=user_loop
-    )
+    App.run(user_loop=user_loop)
 
 
 if __name__ == "__main__":
-
     main()

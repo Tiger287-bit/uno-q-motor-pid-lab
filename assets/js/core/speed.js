@@ -1,5 +1,5 @@
 /*
- * @description : 轮速单位转换工具
+ * @description : Motor PID Lab 轮速数据处理
  */
 
 import {
@@ -8,7 +8,7 @@ import {
 
 
 // =====================================================
-// 1. 轮速转换参数
+// 1. 速度转换参数
 // =====================================================
 
 export const WHEEL_CIRCUMFERENCE_MM =
@@ -19,18 +19,20 @@ export const RPM_TO_MMPS =
 
 
 // =====================================================
-// 2. RPM 转 mm/s
+// 2. RPM 转换为 mm/s
 // =====================================================
 
 /*
- * @description : 将电机转速转换为车轮线速度
+ * @description : 将转速转换为车轮线速度
  * @param rpm   : 电机转速
  * @return      : 线速度，单位 mm/s
  */
 export function rpmToMmps(rpm) {
 
     if (!Number.isFinite(rpm)) {
+
         return null;
+
     }
 
     return rpm * RPM_TO_MMPS;
@@ -39,18 +41,20 @@ export function rpmToMmps(rpm) {
 
 
 // =====================================================
-// 3. mm/s 转 RPM
+// 3. mm/s 转换为 RPM
 // =====================================================
 
 /*
- * @description : 将车轮线速度转换为电机转速
- * @param mmps  : 线速度
- * @return      : 电机转速，单位 RPM
+ * @description : 将线速度转换为转速
+ * @param mmps  : 线速度，单位 mm/s
+ * @return      : 电机转速
  */
 export function mmpsToRpm(mmps) {
 
     if (!Number.isFinite(mmps)) {
+
         return null;
+
     }
 
     return mmps / RPM_TO_MMPS;
@@ -59,38 +63,67 @@ export function mmpsToRpm(mmps) {
 
 
 // =====================================================
-// 4. 统一速度数据
+// 4. 遥测数值验证
 // =====================================================
 
 /*
- * @description : 转换 MCU 速度遥测数据
- * @param data  : 单轮遥测对象
- * @return      : 双单位速度数据
+ * @description : 获取有效遥测数值
+ * @param value : 输入数值
+ * @return      : 有效数值或 null
+ */
+function validNumber(value) {
+
+    return Number.isFinite(value)
+
+        ? value
+
+        : null;
+
+}
+
+
+// =====================================================
+// 5. MCU 原生速度数据
+// =====================================================
+
+/*
+ * @description : 获取 MCU 双单位速度状态
+ * @param data  : 单轮遥测数据
+ * @return      : 标准轮速数据
  */
 export function getWheelSpeed(data = {}) {
 
-    const targetRPM =
-        data.target_rpm ?? null;
-
-    const actualRPM =
-        data.actual_rpm ?? data.rpm ?? null;
-
-    const errorRPM =
-        data.error_rpm ?? null;
+    data = data ?? {};
 
     return {
 
-        targetRPM,
+        // 原生 mm/s 数据
 
-        actualRPM,
+        targetMMPS: validNumber(
+            data.target_mmps
+        ),
 
-        errorRPM,
+        actualMMPS: validNumber(
+            data.actual_mmps
+        ),
 
-        targetMMPS: rpmToMmps(targetRPM),
+        errorMMPS: validNumber(
+            data.error_mmps
+        ),
 
-        actualMMPS: rpmToMmps(actualRPM),
+        // 原生 RPM 数据
 
-        errorMMPS: rpmToMmps(errorRPM)
+        targetRPM: validNumber(
+            data.target_rpm
+        ),
+
+        actualRPM: validNumber(
+            data.actual_rpm ?? data.rpm
+        ),
+
+        errorRPM: validNumber(
+            data.error_rpm
+        )
 
     };
 
@@ -98,16 +131,19 @@ export function getWheelSpeed(data = {}) {
 
 
 // =====================================================
-// 5. 数值格式化
+// 6. 数值格式化
 // =====================================================
 
 /*
- * @description : 格式化速度及控制指标
+ * @description : 格式化遥测指标
  * @param value : 输入数值
  * @param digits : 小数位数
  * @return      : 格式化字符串
  */
-export function formatMetric(value, digits = 2) {
+export function formatMetric(
+    value,
+    digits = 2
+) {
 
     return Number.isFinite(value)
 
