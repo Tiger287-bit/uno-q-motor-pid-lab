@@ -1,0 +1,8 @@
+name: pid_test
+
+description: "UNO Q Robot Base Motor Control and PID Tuning Platform"
+
+bricks:
+  - arduino:web_ui: {}
+
+icon: 😀
