@@ -89,7 +89,7 @@
 #define MOTOR1_DEADZONE_PWM     45
 
 // M2 左轮实测启动死区
-#define MOTOR2_DEADZONE_PWM     40
+#define MOTOR2_DEADZONE_PWM     45
 
 // 前馈参数允许调整的最大值
 #define MOTOR_DEADZONE_MAX_PWM  100
@@ -134,9 +134,9 @@
 #define SPEED_PID_FEEDFORWARD_RAMP_MMPS 300.0f
 
 // 默认 PID 参数
-#define SPEED_PID_DEFAULT_KP         1.5f
-#define SPEED_PID_DEFAULT_KI         0.5f
-#define SPEED_PID_DEFAULT_KD         0.0f
+#define SPEED_PID_DEFAULT_KP    0.5f
+#define SPEED_PID_DEFAULT_KI    0.6f
+#define SPEED_PID_DEFAULT_KD    0.0f
 
 // PID 参数范围
 #define SPEED_PID_MAX_KP             50.0f

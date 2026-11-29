@@ -143,6 +143,7 @@ SECTIONS
         *(.rodata._ZN7RpcCallIJEE6resultIbEEbRT_.str1.1)
         *(.rodata._ZN7RpcCallIJEEC2ERKN7arduino6StringEP9RPCClientP7k_mutexS8_.str1.1)
         *(.rodata._ZN7RpcCallIJRKN7arduino6StringEEEC2ES3_P9RPCClientP7k_mutexS8_S3_.str1.1)
+        *(.rodata._ZN7arduino5Print10printFloatEdi.str1.1)
         *(.rodata._ZN7arduino5Print7printlnEv.str1.1)
         *(.rodata._ZN7arduino7msgpack6object3extC2EaPKhj.str1.1)
         *(.rodata._ZN8RpcErrorC2Ev.str1.1)

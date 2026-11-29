@@ -7,6 +7,7 @@
 #include "src/bsp/bsp_encoder.h"
 
 #include "src/app/app_speed_pid.h"
+#include "src/app/app_chassis.h"
 
 #include "src/protocol/mcu_rpc.h"
 
@@ -19,6 +20,8 @@ static bool encoderReady = false;
 
 static bool speedPidReady = false;
 
+static bool chassisReady = false;
+
 static bool rpcReady = false;
 
 
@@ -27,14 +30,13 @@ static bool rpcReady = false;
 // =====================================================
 
 /*
- * @description         : 初始化 Motor PID Lab
- * @return              : void，无返回值
+ * @description : 初始化 Motor PID Lab 底盘控制系统
  */
-#line 32 "/home/arduino/ArduinoApps/pid_test/sketch/sketch.ino"
+#line 34 "/home/arduino/ArduinoApps/pid_test/sketch/sketch.ino"
 void setup();
-#line 170 "/home/arduino/ArduinoApps/pid_test/sketch/sketch.ino"
+#line 234 "/home/arduino/ArduinoApps/pid_test/sketch/sketch.ino"
 void loop();
-#line 32 "/home/arduino/ArduinoApps/pid_test/sketch/sketch.ino"
+#line 34 "/home/arduino/ArduinoApps/pid_test/sketch/sketch.ino"
 void setup()
 {
     // -------------------------------------
@@ -116,7 +118,56 @@ void setup()
 
 
     // -------------------------------------
-    // 2.5 初始化 Router Bridge
+    // 2.5 初始化差速底盘
+    // -------------------------------------
+
+    if (speedPidReady)
+    {
+        chassisReady = appChassisInit();
+    }
+
+    if (chassisReady)
+    {
+        Serial.println(
+            "[Chassis] Differential chassis initialized."
+        );
+
+        Serial.print(
+            "[Chassis] Wheel diameter: "
+        );
+
+        Serial.print(WHEEL_DIAMETER_MM);
+
+        Serial.println(" mm");
+
+        Serial.print(
+            "[Chassis] Wheel base: "
+        );
+
+        Serial.print(WHEEL_BASE_MM);
+
+        Serial.println(" mm");
+
+        Serial.print(
+            "[Chassis] Maximum wheel speed: "
+        );
+
+        Serial.print(
+            SPEED_PID_MAX_TARGET_MMPS
+        );
+
+        Serial.println(" mm/s");
+    }
+    else
+    {
+        Serial.println(
+            "[Chassis] Initialization failed."
+        );
+    }
+
+
+    // -------------------------------------
+    // 2.6 初始化 Router Bridge
     // -------------------------------------
 
     rpcReady = mcuRpcInit();
@@ -152,12 +203,26 @@ void setup()
 
 
     // -------------------------------------
-    // 2.6 系统状态
+    // 2.7 系统状态
     // -------------------------------------
 
-    Serial.println(
-        "[System] Motor control service ready."
-    );
+    if (
+        encoderReady &&
+        speedPidReady &&
+        chassisReady &&
+        rpcReady
+    )
+    {
+        Serial.println(
+            "[System] Chassis control system ready."
+        );
+    }
+    else
+    {
+        Serial.println(
+            "[System] Initialization incomplete."
+        );
+    }
 
     Serial.println(
         "[System] Driver remains disabled."
@@ -170,8 +235,7 @@ void setup()
 // =====================================================
 
 /*
- * @description         : 执行 MCU 安全检查及速度 PID 控制
- * @return              : void，无返回值
+ * @description : 执行 MCU 安全检查、轮速控制及底盘状态更新
  */
 void loop()
 {
@@ -196,7 +260,17 @@ void loop()
 
 
     // -------------------------------------
-    // 3.3 让出执行时间
+    // 3.3 差速底盘状态更新
+    // -------------------------------------
+
+    if (chassisReady)
+    {
+        appChassisUpdate();
+    }
+
+
+    // -------------------------------------
+    // 3.4 让出执行时间
     // -------------------------------------
 
     delay(1);
