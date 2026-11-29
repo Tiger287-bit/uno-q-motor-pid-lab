@@ -11,6 +11,14 @@ import {
 } from "../config.js";
 
 import {
+    createHeadingPage,
+    createHeadingCharts,
+    resetHeadingHistory,
+    recordHeadingSample,
+    renderHeadingCharts
+} from "./heading.js";
+
+import {
     getState,
     subscribe
 } from "../core/store.js";
@@ -63,6 +71,19 @@ const KEY_MAP = Object.freeze({
 const pageState = {
 
     root: null,
+
+    chassisPage: null,
+
+    headingPage: null,
+
+    layoutRoute: ROUTE_CONFIG.CHASSIS,
+
+    linearByRoute: {
+        [ROUTE_CONFIG.CHASSIS]:
+            CHASSIS_CONFIG.linear.default,
+
+        [ROUTE_CONFIG.HEADING]: 150
+    },
 
     telemetry: null,
     lastTelemetryAt: 0,
@@ -899,13 +920,157 @@ function feedback(message, level = "info") {
  * @description : 检查当前底盘页面是否可见
  * @return : true 表示页面可见
  */
+
+/*
+ * @description : 检查是否为底盘或航向控制页面
+ * @param route : 当前页面路由
+ * @return : true 表示共享底盘控制页面
+ */
+function isSharedMotionRoute(route) {
+
+    return (
+        route === ROUTE_CONFIG.CHASSIS ||
+        route === ROUTE_CONFIG.HEADING
+    );
+
+}
+
+
+/*
+ * @description : 检查当前是否为航向调试页面
+ * @return : true 表示航向调试页面
+ */
+function isHeadingRoute() {
+
+    return getState().app.currentPage ===
+        ROUTE_CONFIG.HEADING;
+
+}
+
+
+/*
+ * @description : 获取航向保持请求状态
+ * @return : true 表示明确请求航向保持
+ */
+function headingRequested() {
+
+    return (
+        isHeadingRoute() &&
+        query("#heading-hold-enabled").checked
+    );
+
+}
+
+
+/*
+ * @description : 获取当前页面允许的最大线速度
+ * @return : 最大线速度，mm/s
+ */
+function currentLinearLimit() {
+
+    return isHeadingRoute()
+
+        ? 200
+
+        : CHASSIS_CONFIG.linear.max;
+
+}
+
+
+/*
+ * @description : 切换共享底盘控制区域所在页面
+ * @param route : 目标页面路由
+ */
+function mountMotionLayout(route) {
+
+    if (!isSharedMotionRoute(route)) {
+        return;
+    }
+
+    const headingMode =
+        route === ROUTE_CONFIG.HEADING;
+
+    // 保存离开页面的速度配置
+    pageState.linearByRoute[
+        pageState.layoutRoute
+    ] = pageState.linearSpeed;
+
+    // 恢复目标页面自己的速度配置
+    pageState.linearSpeed =
+        pageState.linearByRoute[route];
+
+    pageState.layoutRoute = route;
+
+    const target = headingMode
+
+        ? pageState.headingPage
+
+        : pageState.chassisPage;
+
+    // 移动原有 DOM，不复制控制器或事件监听
+    if (pageState.root.parentElement !== target) {
+
+        target.appendChild(pageState.root);
+
+    }
+
+    // 仅在航向调试页面显示航向模块
+    pageState.root
+        .querySelectorAll("[data-heading-only]")
+        .forEach(element => {
+
+            element.hidden = !headingMode;
+
+        });
+
+    // 切换页面后必须重新选择航向模式
+    query("#heading-hold-enabled").checked = false;
+
+    const slider = query("#chassis-linear-range");
+
+    const maximum = headingMode
+
+        ? 200
+
+        : CHASSIS_CONFIG.linear.max;
+
+    pageState.linearSpeed = Math.max(
+
+        CHASSIS_CONFIG.linear.min,
+
+        Math.min(
+            maximum,
+            pageState.linearSpeed
+        )
+
+    );
+
+    slider.max = String(maximum);
+
+    slider.value = String(pageState.linearSpeed);
+
+    if (headingMode) {
+
+        resetHeadingHistory();
+
+    }
+
+}
+
+
 function isVisible() {
+
+    const route = getState().app.currentPage;
+
+    const shell = pageState.root?.parentElement;
 
     return Boolean(pageState.root) &&
 
-        !pageState.root.hidden &&
+        isSharedMotionRoute(route) &&
 
-        getState().app.currentPage === ROUTE_CONFIG.CHASSIS &&
+        shell?.dataset.page === route &&
+
+        !shell.hidden &&
 
         document.visibilityState === "visible";
 
@@ -1146,7 +1311,7 @@ function enableChassis() {
         pageState.disableRequest ||
         pageState.headingGainRequest ||
         (
-            query("#heading-hold-enabled").checked &&
+            headingRequested() &&
             pageState.telemetry?.chassis?.imu?.valid !== true
         ) ||
         pageState.telemetry.driver_enabled ||
@@ -1398,9 +1563,7 @@ function sendVelocity(velocity) {
 
             {
                 ...velocity,
-                heading_hold: query(
-                    "#heading-hold-enabled"
-                ).checked
+                heading_hold: headingRequested()
             }
 
         );
@@ -1669,6 +1832,12 @@ function handleTelemetry(event) {
     pageState.telemetry = data;
 
     pageState.lastTelemetryAt = performance.now();
+
+    if (isHeadingRoute() && isVisible()) {
+
+        recordHeadingSample(data.chassis);
+
+    }
 
     if (pageState.armed) {
 
@@ -2328,6 +2497,8 @@ function renderIMUFeedback(imu) {
 function canConfigureHeading() {
 
     return (
+        isHeadingRoute() &&
+        isVisible() &&
         isReady() &&
         pageState.telemetry?.driver_enabled === false &&
         pageState.telemetry?.driver_fault === false &&
@@ -2555,14 +2726,23 @@ function render() {
     query("#chassis-actual-angular").textContent =
         format(chassis.actual_angular_radps, 3);
 
-    renderIMUFeedback(
-        ready ? chassis.imu : null
-    );
+    if (isHeadingRoute()) {
 
-    renderHeadingFeedback(
-        ready ? chassis.heading : null,
-        ready ? chassis.imu : null
-    );
+        renderIMUFeedback(
+            ready ? chassis.imu : null
+        );
+
+        renderHeadingFeedback(
+            ready ? chassis.heading : null,
+            ready ? chassis.imu : null
+        );
+
+        renderHeadingCharts(
+            pageState.root,
+            ready ? chassis : null
+        );
+
+    }
 
     query("#chassis-rpc-latency").textContent =
         format(chassis.latency_ms);
@@ -2598,7 +2778,7 @@ function render() {
         Boolean(pageState.headingGainRequest) ||
 
         (
-            query("#heading-hold-enabled").checked &&
+            headingRequested() &&
             chassis.imu?.valid !== true
         ) ||
 
@@ -2790,7 +2970,7 @@ function handleInput(event) {
 
         pageState.linearSpeed = Math.min(
 
-            CHASSIS_CONFIG.linear.max,
+            currentLinearLimit(),
 
             Math.max(
                 CHASSIS_CONFIG.linear.min,
@@ -2936,9 +3116,45 @@ export function initializeChassisPage() {
 
     wrapper.innerHTML = createPage();
 
-    pageState.root = wrapper.firstElementChild;
+    pageState.chassisPage = wrapper.firstElementChild;
 
-    container.appendChild(pageState.root);
+    container.appendChild(pageState.chassisPage);
+
+    pageState.root = pageState.chassisPage.querySelector(
+        ".chassis-page-body"
+    );
+
+    if (!pageState.root) {
+        return false;
+    }
+
+    pageState.headingPage = createHeadingPage(container);
+
+    if (!pageState.headingPage) {
+        return false;
+    }
+
+    const imuPanel = query(
+        "#chassis-imu-status"
+    ).closest(".chassis-panel");
+
+    const headingPanel = query(
+        "#heading-status"
+    ).closest(".chassis-panel");
+
+    imuPanel.dataset.headingOnly = "";
+
+    headingPanel.dataset.headingOnly = "";
+
+    // 将曲线放在航向外环 PID 区块之后
+    headingPanel.after(
+        createHeadingCharts()
+    );
+
+    // 默认挂载到普通底盘页面
+    mountMotionLayout(
+        ROUTE_CONFIG.CHASSIS
+    );
 
     const joystick = query("#chassis-joystick");
 
@@ -3028,13 +3244,17 @@ export function initializeChassisPage() {
 
         lastRoute = route;
 
-        if (previous === ROUTE_CONFIG.CHASSIS) {
+        // 即使在底盘和航向页面之间切换，
+        // 也必须撤销旧页面的运动控制权
+        if (isSharedMotionRoute(previous)) {
 
-            emergencyStop("已离开底盘控制页面。");
+            emergencyStop("已切换运动控制页面。");
 
         }
 
-        if (route === ROUTE_CONFIG.CHASSIS) {
+        if (isSharedMotionRoute(route)) {
+
+            mountMotionLayout(route);
 
             requestAnimationFrame(render);
 

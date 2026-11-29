@@ -1,6 +1,6 @@
 [
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -58,7 +58,7 @@
   "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/sketch.ino.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -116,7 +116,7 @@
   "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_attitude.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -174,65 +174,7 @@
   "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_chassis.cpp"
  },
  {
-  "directory": "/",
-  "arguments": [
-   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
-   "-g",
-   "-Os",
-   "-std=gnu++17",
-   "-c",
-   "-D_PICOLIBC_CTYPE_SMALL=1",
-   "-w",
-   "-imacroszephyr/autoconf.h",
-   "-imacroszephyr/toolchain/zephyr_stdint.h",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/cxxflags.txt",
-   "-fno-exceptions",
-   "-fno-rtti",
-   "-fno-threadsafe-statics",
-   "-fno-unwind-tables",
-   "-fno-use-cxa-atexit",
-   "-lnosys",
-   "-nostdlib",
-   "-Wl,-u,__cxa_allocate_exception",
-   "-lstdc++",
-   "-lsupc++",
-   "-lm",
-   "-lgcc",
-   "-lc",
-   "-fno-exceptions",
-   "-fno-rtti",
-   "-fdata-sections",
-   "-ffunction-sections",
-   "-fno-unwind-tables",
-   "-fno-extern-tls-init",
-   "-MMD",
-   "-DARDUINO=10607",
-   "-DARDUINO_UNO_Q",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_LIBRARY_DISCOVERY_PHASE=0",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "-I/home/arduino/.arduino15/internal/Arduino_RPClite_0.3.1_3aaf611bc915560f/Arduino_RPClite/src",
-   "-I/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src",
-   "-I/home/arduino/.arduino15/internal/ArxContainer_0.7.0_007f0bb2a1cdefe3/ArxContainer",
-   "-I/home/arduino/.arduino15/internal/ArxTypeTraits_0.3.2_d65e2aabfeed7838/ArxTypeTraits",
-   "-I/home/arduino/.arduino15/internal/DebugLog_0.8.4_c199e2cf6415ecc8/DebugLog",
-   "-I/home/arduino/.arduino15/internal/MsgPack_0.4.2_a0d4adc5044d022c/MsgPack",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/libraries/Wire",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
-   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_heading_pid.cpp",
-   "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_heading_pid.cpp.o"
-  ],
-  "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_heading_pid.cpp"
- },
- {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -290,7 +232,65 @@
   "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_imu.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
+  "arguments": [
+   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
+   "-g",
+   "-Os",
+   "-std=gnu++17",
+   "-c",
+   "-D_PICOLIBC_CTYPE_SMALL=1",
+   "-w",
+   "-imacroszephyr/autoconf.h",
+   "-imacroszephyr/toolchain/zephyr_stdint.h",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/cxxflags.txt",
+   "-fno-exceptions",
+   "-fno-rtti",
+   "-fno-threadsafe-statics",
+   "-fno-unwind-tables",
+   "-fno-use-cxa-atexit",
+   "-lnosys",
+   "-nostdlib",
+   "-Wl,-u,__cxa_allocate_exception",
+   "-lstdc++",
+   "-lsupc++",
+   "-lm",
+   "-lgcc",
+   "-lc",
+   "-fno-exceptions",
+   "-fno-rtti",
+   "-fdata-sections",
+   "-ffunction-sections",
+   "-fno-unwind-tables",
+   "-fno-extern-tls-init",
+   "-MMD",
+   "-DARDUINO=10607",
+   "-DARDUINO_UNO_Q",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_LIBRARY_DISCOVERY_PHASE=0",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "-I/home/arduino/.arduino15/internal/Arduino_RPClite_0.3.1_3aaf611bc915560f/Arduino_RPClite/src",
+   "-I/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src",
+   "-I/home/arduino/.arduino15/internal/ArxContainer_0.7.0_007f0bb2a1cdefe3/ArxContainer",
+   "-I/home/arduino/.arduino15/internal/ArxTypeTraits_0.3.2_d65e2aabfeed7838/ArxTypeTraits",
+   "-I/home/arduino/.arduino15/internal/DebugLog_0.8.4_c199e2cf6415ecc8/DebugLog",
+   "-I/home/arduino/.arduino15/internal/MsgPack_0.4.2_a0d4adc5044d022c/MsgPack",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/libraries/Wire",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
+   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_heading_pid.cpp",
+   "-o",
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_heading_pid.cpp.o"
+  ],
+  "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_heading_pid.cpp"
+ },
+ {
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -348,65 +348,7 @@
   "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/app/app_speed_pid.cpp"
  },
  {
-  "directory": "/",
-  "arguments": [
-   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
-   "-g",
-   "-Os",
-   "-std=gnu++17",
-   "-c",
-   "-D_PICOLIBC_CTYPE_SMALL=1",
-   "-w",
-   "-imacroszephyr/autoconf.h",
-   "-imacroszephyr/toolchain/zephyr_stdint.h",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/cxxflags.txt",
-   "-fno-exceptions",
-   "-fno-rtti",
-   "-fno-threadsafe-statics",
-   "-fno-unwind-tables",
-   "-fno-use-cxa-atexit",
-   "-lnosys",
-   "-nostdlib",
-   "-Wl,-u,__cxa_allocate_exception",
-   "-lstdc++",
-   "-lsupc++",
-   "-lm",
-   "-lgcc",
-   "-lc",
-   "-fno-exceptions",
-   "-fno-rtti",
-   "-fdata-sections",
-   "-ffunction-sections",
-   "-fno-unwind-tables",
-   "-fno-extern-tls-init",
-   "-MMD",
-   "-DARDUINO=10607",
-   "-DARDUINO_UNO_Q",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_LIBRARY_DISCOVERY_PHASE=0",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "-I/home/arduino/.arduino15/internal/Arduino_RPClite_0.3.1_3aaf611bc915560f/Arduino_RPClite/src",
-   "-I/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src",
-   "-I/home/arduino/.arduino15/internal/ArxContainer_0.7.0_007f0bb2a1cdefe3/ArxContainer",
-   "-I/home/arduino/.arduino15/internal/ArxTypeTraits_0.3.2_d65e2aabfeed7838/ArxTypeTraits",
-   "-I/home/arduino/.arduino15/internal/DebugLog_0.8.4_c199e2cf6415ecc8/DebugLog",
-   "-I/home/arduino/.arduino15/internal/MsgPack_0.4.2_a0d4adc5044d022c/MsgPack",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/libraries/Wire",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
-   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/bsp/bsp_encoder.cpp",
-   "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/bsp/bsp_encoder.cpp.o"
-  ],
-  "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/bsp/bsp_encoder.cpp"
- },
- {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -464,7 +406,65 @@
   "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/bsp/bsp_imu.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
+  "arguments": [
+   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
+   "-g",
+   "-Os",
+   "-std=gnu++17",
+   "-c",
+   "-D_PICOLIBC_CTYPE_SMALL=1",
+   "-w",
+   "-imacroszephyr/autoconf.h",
+   "-imacroszephyr/toolchain/zephyr_stdint.h",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/cxxflags.txt",
+   "-fno-exceptions",
+   "-fno-rtti",
+   "-fno-threadsafe-statics",
+   "-fno-unwind-tables",
+   "-fno-use-cxa-atexit",
+   "-lnosys",
+   "-nostdlib",
+   "-Wl,-u,__cxa_allocate_exception",
+   "-lstdc++",
+   "-lsupc++",
+   "-lm",
+   "-lgcc",
+   "-lc",
+   "-fno-exceptions",
+   "-fno-rtti",
+   "-fdata-sections",
+   "-ffunction-sections",
+   "-fno-unwind-tables",
+   "-fno-extern-tls-init",
+   "-MMD",
+   "-DARDUINO=10607",
+   "-DARDUINO_UNO_Q",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_LIBRARY_DISCOVERY_PHASE=0",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "-I/home/arduino/.arduino15/internal/Arduino_RPClite_0.3.1_3aaf611bc915560f/Arduino_RPClite/src",
+   "-I/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src",
+   "-I/home/arduino/.arduino15/internal/ArxContainer_0.7.0_007f0bb2a1cdefe3/ArxContainer",
+   "-I/home/arduino/.arduino15/internal/ArxTypeTraits_0.3.2_d65e2aabfeed7838/ArxTypeTraits",
+   "-I/home/arduino/.arduino15/internal/DebugLog_0.8.4_c199e2cf6415ecc8/DebugLog",
+   "-I/home/arduino/.arduino15/internal/MsgPack_0.4.2_a0d4adc5044d022c/MsgPack",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/libraries/Wire",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
+   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/bsp/bsp_encoder.cpp",
+   "-o",
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/bsp/bsp_encoder.cpp.o"
+  ],
+  "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/bsp/bsp_encoder.cpp"
+ },
+ {
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -522,7 +522,7 @@
   "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/bsp/bsp_motor.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -580,65 +580,7 @@
   "file": "/home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/protocol/mcu_rpc.cpp"
  },
  {
-  "directory": "/",
-  "arguments": [
-   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
-   "-g",
-   "-Os",
-   "-std=gnu++17",
-   "-c",
-   "-D_PICOLIBC_CTYPE_SMALL=1",
-   "-w",
-   "-imacroszephyr/autoconf.h",
-   "-imacroszephyr/toolchain/zephyr_stdint.h",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/cxxflags.txt",
-   "-fno-exceptions",
-   "-fno-rtti",
-   "-fno-threadsafe-statics",
-   "-fno-unwind-tables",
-   "-fno-use-cxa-atexit",
-   "-lnosys",
-   "-nostdlib",
-   "-Wl,-u,__cxa_allocate_exception",
-   "-lstdc++",
-   "-lsupc++",
-   "-lm",
-   "-lgcc",
-   "-lc",
-   "-fno-exceptions",
-   "-fno-rtti",
-   "-fdata-sections",
-   "-ffunction-sections",
-   "-fno-unwind-tables",
-   "-fno-extern-tls-init",
-   "-MMD",
-   "-DARDUINO=10607",
-   "-DARDUINO_UNO_Q",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_LIBRARY_DISCOVERY_PHASE=0",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "-I/home/arduino/.arduino15/internal/Arduino_RPClite_0.3.1_3aaf611bc915560f/Arduino_RPClite/src",
-   "-I/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src",
-   "-I/home/arduino/.arduino15/internal/ArxContainer_0.7.0_007f0bb2a1cdefe3/ArxContainer",
-   "-I/home/arduino/.arduino15/internal/ArxTypeTraits_0.3.2_d65e2aabfeed7838/ArxTypeTraits",
-   "-I/home/arduino/.arduino15/internal/DebugLog_0.8.4_c199e2cf6415ecc8/DebugLog",
-   "-I/home/arduino/.arduino15/internal/MsgPack_0.4.2_a0d4adc5044d022c/MsgPack",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/libraries/Wire",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
-   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp",
-   "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/tcp/tcp_client.cpp.o"
-  ],
-  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp"
- },
- {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -696,7 +638,65 @@
   "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/singletons.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
+  "arguments": [
+   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
+   "-g",
+   "-Os",
+   "-std=gnu++17",
+   "-c",
+   "-D_PICOLIBC_CTYPE_SMALL=1",
+   "-w",
+   "-imacroszephyr/autoconf.h",
+   "-imacroszephyr/toolchain/zephyr_stdint.h",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/cxxflags.txt",
+   "-fno-exceptions",
+   "-fno-rtti",
+   "-fno-threadsafe-statics",
+   "-fno-unwind-tables",
+   "-fno-use-cxa-atexit",
+   "-lnosys",
+   "-nostdlib",
+   "-Wl,-u,__cxa_allocate_exception",
+   "-lstdc++",
+   "-lsupc++",
+   "-lm",
+   "-lgcc",
+   "-lc",
+   "-fno-exceptions",
+   "-fno-rtti",
+   "-fdata-sections",
+   "-ffunction-sections",
+   "-fno-unwind-tables",
+   "-fno-extern-tls-init",
+   "-MMD",
+   "-DARDUINO=10607",
+   "-DARDUINO_UNO_Q",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_LIBRARY_DISCOVERY_PHASE=0",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "-I/home/arduino/.arduino15/internal/Arduino_RPClite_0.3.1_3aaf611bc915560f/Arduino_RPClite/src",
+   "-I/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src",
+   "-I/home/arduino/.arduino15/internal/ArxContainer_0.7.0_007f0bb2a1cdefe3/ArxContainer",
+   "-I/home/arduino/.arduino15/internal/ArxTypeTraits_0.3.2_d65e2aabfeed7838/ArxTypeTraits",
+   "-I/home/arduino/.arduino15/internal/DebugLog_0.8.4_c199e2cf6415ecc8/DebugLog",
+   "-I/home/arduino/.arduino15/internal/MsgPack_0.4.2_a0d4adc5044d022c/MsgPack",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/libraries/Wire",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
+   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
+   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp",
+   "-o",
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/tcp/tcp_client.cpp.o"
+  ],
+  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp"
+ },
+ {
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -754,7 +754,7 @@
   "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_server.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -812,31 +812,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/libraries/Wire/Wire.cpp"
  },
  {
-  "directory": "/",
-  "arguments": [
-   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
-   "-c",
-   "-x",
-   "assembler-with-cpp",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
-   "-DARDUINO=10607",
-   "-DARDUINO_UNO_Q",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
-   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/tls-syms.S",
-   "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/tls-syms.S.o"
-  ],
-  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/tls-syms.S"
- },
- {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -887,7 +863,31 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/analogReference.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
+  "arguments": [
+   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
+   "-c",
+   "-x",
+   "assembler-with-cpp",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
+   "-DARDUINO=10607",
+   "-DARDUINO_UNO_Q",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
+   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
+   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/tls-syms.S",
+   "-o",
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/tls-syms.S.o"
+  ],
+  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/tls-syms.S"
+ },
+ {
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -938,7 +938,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/Tone.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -989,7 +989,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/USB.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1040,7 +1040,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/WInterrupts.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1091,7 +1091,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/WMath.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1142,7 +1142,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/abi.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1193,58 +1193,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/CanMsg.cpp"
  },
  {
-  "directory": "/",
-  "arguments": [
-   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
-   "-g",
-   "-Os",
-   "-std=gnu++17",
-   "-c",
-   "-D_PICOLIBC_CTYPE_SMALL=1",
-   "-w",
-   "-imacroszephyr/autoconf.h",
-   "-imacroszephyr/toolchain/zephyr_stdint.h",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/cxxflags.txt",
-   "-fno-exceptions",
-   "-fno-rtti",
-   "-fno-threadsafe-statics",
-   "-fno-unwind-tables",
-   "-fno-use-cxa-atexit",
-   "-lnosys",
-   "-nostdlib",
-   "-Wl,-u,__cxa_allocate_exception",
-   "-lstdc++",
-   "-lsupc++",
-   "-lm",
-   "-lgcc",
-   "-lc",
-   "-fno-exceptions",
-   "-fno-rtti",
-   "-fdata-sections",
-   "-ffunction-sections",
-   "-fno-unwind-tables",
-   "-fno-extern-tls-init",
-   "-MMD",
-   "-DARDUINO=10607",
-   "-DARDUINO_UNO_Q",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_LIBRARY_DISCOVERY_PHASE=0",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
-   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/CanMsgRingbuffer.cpp",
-   "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/CanMsgRingbuffer.cpp.o"
-  ],
-  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/CanMsgRingbuffer.cpp"
- },
- {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1295,7 +1244,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/Common.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1339,14 +1288,14 @@
    "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
    "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
    "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/IPAddress.cpp",
+   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/CanMsgRingbuffer.cpp",
    "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/IPAddress.cpp.o"
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/CanMsgRingbuffer.cpp.o"
   ],
-  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/IPAddress.cpp"
+  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/CanMsgRingbuffer.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1397,7 +1346,58 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/PluggableUSB.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
+  "arguments": [
+   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
+   "-g",
+   "-Os",
+   "-std=gnu++17",
+   "-c",
+   "-D_PICOLIBC_CTYPE_SMALL=1",
+   "-w",
+   "-imacroszephyr/autoconf.h",
+   "-imacroszephyr/toolchain/zephyr_stdint.h",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/cxxflags.txt",
+   "-fno-exceptions",
+   "-fno-rtti",
+   "-fno-threadsafe-statics",
+   "-fno-unwind-tables",
+   "-fno-use-cxa-atexit",
+   "-lnosys",
+   "-nostdlib",
+   "-Wl,-u,__cxa_allocate_exception",
+   "-lstdc++",
+   "-lsupc++",
+   "-lm",
+   "-lgcc",
+   "-lc",
+   "-fno-exceptions",
+   "-fno-rtti",
+   "-fdata-sections",
+   "-ffunction-sections",
+   "-fno-unwind-tables",
+   "-fno-extern-tls-init",
+   "-MMD",
+   "-DARDUINO=10607",
+   "-DARDUINO_UNO_Q",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_LIBRARY_DISCOVERY_PHASE=0",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
+   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
+   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/IPAddress.cpp",
+   "-o",
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/IPAddress.cpp.o"
+  ],
+  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/IPAddress.cpp"
+ },
+ {
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1448,7 +1448,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/Print.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1499,7 +1499,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/Stream.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1550,7 +1550,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/String.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1601,7 +1601,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/itoa.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-gcc",
    "-g",
@@ -1634,7 +1634,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/llext_wrappers.c"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1685,7 +1685,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/main.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1736,7 +1736,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/new.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1787,7 +1787,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/threads.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-gcc",
    "-g",
@@ -1820,7 +1820,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/usb_device_descriptor.c"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1871,7 +1871,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/wiring_analog.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1922,7 +1922,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/wiring_digital.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -1973,7 +1973,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/wiring_pulse.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -2024,7 +2024,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/wiring_shift.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -2075,7 +2075,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/zephyrCommon.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
@@ -2126,7 +2126,7 @@
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/zephyrPinctrl.cpp"
  },
  {
-  "directory": "/",
+  "directory": "/home/arduino/ArduinoApps/pid_test",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",

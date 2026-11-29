@@ -160,7 +160,8 @@ function isMotionPage(route) {
     return [
         ROUTE_CONFIG.MOTOR,
         ROUTE_CONFIG.PID,
-        ROUTE_CONFIG.CHASSIS
+        ROUTE_CONFIG.CHASSIS,
+        ROUTE_CONFIG.HEADING
     ].includes(route);
 
 }
@@ -192,7 +193,10 @@ function sendMotionHeartbeat() {
 
     // 底盘页面必须已申请或持有控制权
     if (
-        route === ROUTE_CONFIG.CHASSIS &&
+        (
+            route === ROUTE_CONFIG.CHASSIS ||
+            route === ROUTE_CONFIG.HEADING
+        ) &&
         !isChassisHeartbeatAllowed()
     ) {
 

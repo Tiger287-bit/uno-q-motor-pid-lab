@@ -36,6 +36,11 @@ const ROUTE_META = Object.freeze({
         title: "底盘遥控"
     },
 
+    [ROUTE_CONFIG.HEADING]: {
+        eyebrow: "HEADING CONTROL",
+        title: "航向调试"
+    },
+
     [ROUTE_CONFIG.LOGS]: {
         eyebrow: "SYSTEM",
         title: "系统日志"

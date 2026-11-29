@@ -268,6 +268,7 @@ export const ROUTE_CONFIG = Object.freeze({
     MOTOR: "motor",
     PID: "pid",
     CHASSIS: "chassis",
+    HEADING: "heading",
     LOGS: "logs",
     CONNECTION: "connection"
 
