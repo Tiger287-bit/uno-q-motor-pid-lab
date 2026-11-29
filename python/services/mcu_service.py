@@ -9,12 +9,17 @@ import time
 
 from threading import Lock
 
+from services.imu_snapshot import (
+    IMU_SNAPSHOT_FIELDS,
+    parse_imu_snapshot
+)
+
 
 # =====================================================
 # 1. RPC 协议配置
 # =====================================================
 
-MCU_RPC_VERSION = 6
+MCU_RPC_VERSION = 7
 
 RPC_TIMEOUT = 1.0
 
@@ -649,7 +654,7 @@ class MCUService:
     def _parse_chassis_snapshot(self, result):
         """
         @description : 解析 MCU 差速底盘状态
-        @param result : 16 字段 CSV 数据
+        @param result : 31 字段 CSV 数据
         @return : 底盘状态字典
         """
 
@@ -658,7 +663,7 @@ class MCUService:
 
         parts = result.split(",")
 
-        if len(parts) != 16:
+        if len(parts) != 16 + IMU_SNAPSHOT_FIELDS:
             raise ValueError("Invalid chassis snapshot length.")
 
         mode = int(parts[0])
@@ -684,7 +689,7 @@ class MCUService:
 
         values = [
             float(value.strip())
-            for value in parts[4:]
+            for value in parts[4:16]
         ]
 
         if not all(
@@ -718,6 +723,22 @@ class MCUService:
                 MAX_TARGET_MMPS + 0.001,
                 key
             )
+
+        # IMU 异常与底盘运动状态分离
+        try:
+
+            snapshot["imu"] = parse_imu_snapshot(
+                parts[16:]
+            )
+
+        except (ValueError, TypeError) as error:
+
+            snapshot["imu"] = {
+                "status": "error",
+                "initialized": False,
+                "valid": False,
+                "message": str(error)
+            }
 
         return snapshot
 
@@ -787,7 +808,7 @@ class MCUService:
             return self._save_status(
                 self._create_status(
                     "connected",
-                    "MCU RPC V6 chassis interfaces ready.",
+                    "MCU RPC V7 chassis and IMU interfaces ready.",
                     rpc_version=version,
                     latency_ms=round(total_latency, 3),
                     reachable=True,

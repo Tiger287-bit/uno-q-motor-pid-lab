@@ -1,6 +1,8 @@
 #line 1 "/home/arduino/ArduinoApps/pid_test/sketch/sketch.ino"
 #include <Arduino.h>
 
+#include <zephyr/kernel.h>
+
 #include "src/config.h"
 
 #include "src/bsp/bsp_motor.h"
@@ -8,6 +10,7 @@
 
 #include "src/app/app_speed_pid.h"
 #include "src/app/app_chassis.h"
+#include "src/app/app_imu.h"
 
 #include "src/protocol/mcu_rpc.h"
 
@@ -22,6 +25,8 @@ static bool speedPidReady = false;
 
 static bool chassisReady = false;
 
+static bool imuThreadReady = false;
+
 static bool rpcReady = false;
 
 
@@ -30,7 +35,7 @@ static bool rpcReady = false;
 // =====================================================
 
 /*
- * @description : 初始化 Motor PID Lab 底盘控制系统
+ * @description : 初始化多线程底盘控制系统
  */
 void setup()
 {
@@ -41,10 +46,10 @@ void setup()
     Serial.begin(SERIAL_BAUDRATE);
 
     Serial.println();
-
     Serial.println("================================");
     Serial.println(" MOTOR PID LAB");
     Serial.println(" Arduino UNO Q");
+    Serial.println(" Zephyr Multi-thread Control");
     Serial.println("================================");
 
 
@@ -59,12 +64,39 @@ void setup()
     );
 
     Serial.println(
-        "[Motor] Driver remains in sleep mode."
+        "[Motor] Driver remains disabled."
     );
 
 
     // -------------------------------------
-    // 2.3 初始化编码器
+    // 2.3 配置控制线程优先级
+    // -------------------------------------
+
+    k_thread_priority_set(
+        k_current_get(),
+        CONTROL_THREAD_PRIORITY
+    );
+
+    const int currentPriority =
+        k_thread_priority_get(
+            k_current_get()
+        );
+
+    Serial.print(
+        "[RTOS] Control priority: "
+    );
+
+    Serial.println(currentPriority);
+
+    Serial.print(
+        "[RTOS] IMU priority: "
+    );
+
+    Serial.println(IMU_THREAD_PRIORITY);
+
+
+    // -------------------------------------
+    // 2.4 初始化编码器
     // -------------------------------------
 
     encoderReady = bspEncoderInit();
@@ -72,133 +104,86 @@ void setup()
     if (encoderReady)
     {
         bspEncoderResetAll();
+    }
 
-        Serial.println(
-            "[Encoder] Initialized successfully."
-        );
-    }
-    else
-    {
-        Serial.println(
-            "[Encoder] Initialization failed."
-        );
-    }
+    Serial.println(
+        encoderReady
+            ? "[Encoder] Initialized."
+            : "[Encoder] Initialization failed."
+    );
 
 
     // -------------------------------------
-    // 2.4 初始化速度 PID
+    // 2.5 初始化双轮速度 PID
     // -------------------------------------
 
     if (encoderReady)
     {
-        speedPidReady = appSpeedPidInit();
+        speedPidReady =
+            appSpeedPidInit();
     }
 
-    if (speedPidReady)
-    {
-        Serial.println(
-            "[PID] Dual wheel speed controller initialized."
-        );
-
-        Serial.println(
-            "[PID] Control period: 10 ms."
-        );
-    }
-    else
-    {
-        Serial.println(
-            "[PID] Speed controller initialization failed."
-        );
-    }
+    Serial.println(
+        speedPidReady
+            ? "[PID] Initialized."
+            : "[PID] Initialization failed."
+    );
 
 
     // -------------------------------------
-    // 2.5 初始化差速底盘
+    // 2.6 初始化差速底盘
     // -------------------------------------
 
     if (speedPidReady)
     {
-        chassisReady = appChassisInit();
+        chassisReady =
+            appChassisInit();
     }
 
-    if (chassisReady)
-    {
-        Serial.println(
-            "[Chassis] Differential chassis initialized."
-        );
-
-        Serial.print(
-            "[Chassis] Wheel diameter: "
-        );
-
-        Serial.print(WHEEL_DIAMETER_MM);
-
-        Serial.println(" mm");
-
-        Serial.print(
-            "[Chassis] Wheel base: "
-        );
-
-        Serial.print(WHEEL_BASE_MM);
-
-        Serial.println(" mm");
-
-        Serial.print(
-            "[Chassis] Maximum wheel speed: "
-        );
-
-        Serial.print(
-            SPEED_PID_MAX_TARGET_MMPS
-        );
-
-        Serial.println(" mm/s");
-    }
-    else
-    {
-        Serial.println(
-            "[Chassis] Initialization failed."
-        );
-    }
+    Serial.println(
+        chassisReady
+            ? "[Chassis] Initialized."
+            : "[Chassis] Initialization failed."
+    );
 
 
     // -------------------------------------
-    // 2.6 初始化 Router Bridge
+    // 2.7 初始化 Router Bridge
     // -------------------------------------
 
     rpcReady = mcuRpcInit();
 
-    if (rpcReady)
-    {
-        Serial.println(
-            "[RPC] Initialized successfully."
-        );
+    Serial.println(
+        rpcReady
+            ? "[RPC] Initialized."
+            : "[RPC] Initialization failed."
+    );
 
-        Serial.print(
-            "[RPC] Protocol version: "
-        );
+    Serial.print(
+        "[RPC] Protocol version: "
+    );
 
-        Serial.println(
-            MCU_RPC_VERSION
-        );
-
-        Serial.println(
-            "[RPC] Motor control interfaces registered."
-        );
-
-        Serial.println(
-            "[RPC] Speed PID interfaces registered."
-        );
-    }
-    else
-    {
-        Serial.println(
-            "[RPC] Initialization failed."
-        );
-    }
+    Serial.println(MCU_RPC_VERSION);
 
 
     // -------------------------------------
-    // 2.7 系统状态
+    // 2.8 创建独立 IMU 采集线程
+    // -------------------------------------
+
+    imuThreadReady = appImuInit();
+
+    Serial.println(
+        imuThreadReady
+            ? "[IMU] Worker thread created."
+            : "[IMU] Worker creation failed."
+    );
+
+    // 此处只代表线程已创建
+    // IMU 硬件初始化及零偏校准由采集线程完成
+
+
+    // -------------------------------------
+    // 2.9 输出系统状态
     // -------------------------------------
 
     if (
@@ -209,7 +194,7 @@ void setup()
     )
     {
         Serial.println(
-            "[System] Chassis control system ready."
+            "[System] Chassis control ready."
         );
     }
     else
@@ -226,16 +211,16 @@ void setup()
 
 
 // =====================================================
-// 3. MCU 主循环
+// 3. MCU 主控制循环
 // =====================================================
 
 /*
- * @description : 执行 MCU 安全检查、轮速控制及底盘状态更新
+ * @description : 执行底盘实时控制及安全检查
  */
 void loop()
 {
     // -------------------------------------
-    // 3.1 MCU 本地安全检查
+    // 3.1 MCU 本地安全保护
     // -------------------------------------
 
     if (rpcReady)
@@ -245,7 +230,7 @@ void loop()
 
 
     // -------------------------------------
-    // 3.2 双轮速度 PID
+    // 3.2 双轮速度内环
     // -------------------------------------
 
     if (speedPidReady)
@@ -265,8 +250,15 @@ void loop()
 
 
     // -------------------------------------
-    // 3.4 让出执行时间
+    // 3.4 同步驱动器状态至 IMU 线程
     // -------------------------------------
 
-    delay(1);
+    appImuUpdate();
+
+
+    // -------------------------------------
+    // 3.5 让出 CPU
+    // -------------------------------------
+
+    k_sleep(K_MSEC(1));
 }

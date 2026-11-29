@@ -70,6 +70,7 @@ SECTIONS
         *(.rodata._ZTVN12_GLOBAL__N_122generic_error_categoryE)
         *(.rodata._ZTVN7arduino12ZephyrSerialE)
         *(.rodata._ZTVN7arduino9IPAddressE)
+        *(.rodata._ZTVN7arduino9ZephyrI2CE)
         *(.rodata._ZTVSt11logic_error)
         *(.rodata._ZTVSt12length_error)
         *(.rodata._ZTVSt17bad_function_call)
@@ -79,6 +80,8 @@ SECTIONS
     /* Read-only data WITHOUT relocations - kept in flash by LLEXT */
     .llext.rodata.noreloc : {
         *(.rodata.CSWTCH.20)
+        *(.rodata.Zero)
+        *(.rodata._Z20appImuAppendSnapshotRN7arduino6StringE.str1.1)
         *(.rodata._Z22appSpeedPidGetSnapshotv.str1.1)
         *(.rodata._ZL18rpcChassisGetStatev.str1.1)
         *(.rodata._ZN10RpcDecoderILj1024EE12get_responseIN7arduino7msgpack6object5nil_tEEEbjRT_R8RpcError.str1.1)
@@ -147,7 +150,6 @@ SECTIONS
         *(.rodata._ZN7RpcCallIJEE6resultIbEEbRT_.str1.1)
         *(.rodata._ZN7RpcCallIJEEC2ERKN7arduino6StringEP9RPCClientP7k_mutexS8_.str1.1)
         *(.rodata._ZN7RpcCallIJRKN7arduino6StringEEEC2ES3_P9RPCClientP7k_mutexS8_S3_.str1.1)
-        *(.rodata._ZN7arduino5Print10printFloatEdi.str1.1)
         *(.rodata._ZN7arduino5Print7printlnEv.str1.1)
         *(.rodata._ZN7arduino7msgpack6object3extC2EaPKhj.str1.1)
         *(.rodata._ZN8RpcErrorC2Ev.str1.1)
@@ -174,6 +176,7 @@ SECTIONS
         *(.rodata.dtostrf.str1.1)
         *(.rodata.setup.str1.1)
         *(.rodata.str1.1)
+        *(.rodata.z_log_msg_runtime_create.constprop.0.str1.1)
     }
 
     /* Merge all .rel.rodata.* sections into .rel.rodata */

@@ -43,7 +43,7 @@ from services.encoder_telemetry_service import (
 
 APP_NAME = "Motor PID Lab"
 
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 
 WEBUI_PORT = 7000
 
@@ -78,6 +78,7 @@ _last_status_log_key = None
 _last_telemetry_error_key = None
 
 _latest_telemetry = None
+_latest_telemetry_at = 0.0
 
 _control_lock = RLock()
 
@@ -1108,6 +1109,38 @@ def get_chassis_status():
 # 14. MCU 状态广播
 # =====================================================
 
+def get_imu_status():
+    """
+    @description : 获取缓存的 IMU 航向状态
+    @return      : IMU 状态 HTTP 响应
+    """
+
+    telemetry = _latest_telemetry
+
+    if (
+        telemetry is None
+        or not mcu_service.is_ready()
+        or time.monotonic() - _latest_telemetry_at > 0.5
+    ):
+        return {
+            "success": False,
+            "message": "IMU telemetry unavailable or stale."
+        }
+
+    imu = telemetry.get("chassis", {}).get("imu")
+
+    if not isinstance(imu, dict):
+        return {
+            "success": False,
+            "message": "IMU snapshot unavailable."
+        }
+
+    return {
+        "success": imu.get("valid") is True,
+        "imu": dict(imu)
+    }
+
+
 def publish_device_status(status):
     """
     @description : 广播 MCU 当前状态
@@ -1159,6 +1192,7 @@ def user_loop():
     global _next_mcu_probe_at
     global _last_telemetry_error_key
     global _latest_telemetry
+    global _latest_telemetry_at
 
     cycle_started = time.monotonic()
 
@@ -1207,6 +1241,7 @@ def user_loop():
             )
 
             _latest_telemetry = telemetry
+            _latest_telemetry_at = time.monotonic()
 
             _last_telemetry_error_key = None
 
@@ -1300,6 +1335,12 @@ def initialize_webui():
         "GET",
         "/api/chassis",
         get_chassis_status
+    )
+
+    ui.expose_api(
+        "GET",
+        "/api/imu",
+        get_imu_status
     )
 
 

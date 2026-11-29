@@ -364,6 +364,98 @@ function createPage() {
                 </section>
 
 
+
+                <!-- IMU 航向反馈 -->
+
+                <section class="chassis-panel">
+
+                    <div class="chassis-section-heading">
+
+                        <h3>IMU 航向反馈</h3>
+
+                        <span id="chassis-imu-status">
+                            等待 IMU 数据
+                        </span>
+
+                    </div>
+
+                    <div class="chassis-metric-grid">
+
+                        ${metric(
+                            "chassis-imu-yaw",
+                            "相对航向角",
+                            "°"
+                        )}
+
+                        ${metric(
+                            "chassis-imu-rate",
+                            "IMU 实际角速度",
+                            "rad/s"
+                        )}
+
+                        ${metric(
+                            "chassis-imu-bias",
+                            "Z 轴零偏",
+                            "rad/s"
+                        )}
+
+                        ${metric(
+                            "chassis-imu-interval",
+                            "IMU 积分周期",
+                            "ms"
+                        )}
+
+                    </div>
+
+                    <div class="chassis-system-info">
+
+                        <span>
+                            WHO_AM_I：
+                            <strong id="chassis-imu-id">
+                                --
+                            </strong>
+                        </span>
+
+                        <span>
+                            校准进度：
+                            <strong id="chassis-imu-calibration">
+                                --
+                            </strong>
+                        </span>
+
+                        <span>
+                            采样次数：
+                            <strong id="chassis-imu-samples">
+                                --
+                            </strong>
+                        </span>
+
+                        <span>
+                            I²C 错误：
+                            <strong id="chassis-imu-errors">
+                                --
+                            </strong>
+                        </span>
+
+                        <span>
+                            最大读取耗时：
+                            <strong id="chassis-imu-read-time">
+                                --
+                            </strong>
+                            μs
+                        </span>
+
+                    </div>
+
+                    <p class="chassis-safety-note">
+                        当前 IMU 仅用于航向反馈，
+                        尚未启用航向外环控制。
+                        IMU 由独立线程持续采集，运动期间保持航向反馈。
+                    </p>
+
+                </section>
+
+
                 <!-- 遥控操作区 -->
 
                 <section class="chassis-control-grid">
@@ -1976,6 +2068,80 @@ function renderWheel(id, ready) {
 /*
  * @description : 更新底盘页面及交互状态
  */
+
+/*
+ * @description : 渲染 IMU 航向反馈
+ * @param imu   : IMU 快照
+ */
+function renderIMUFeedback(imu) {
+
+    const data = imu ?? {};
+
+    const valid = data.valid === true;
+
+    const labels = {
+
+        calibrating: "正在校准",
+
+        ready: "航向解算正常",
+
+        error: "IMU 航向异常",
+
+        paused: "等待静止校准",
+
+        unavailable: "IMU 不可用"
+
+    };
+
+    query("#chassis-imu-status").textContent =
+
+        data.status === "ready" && !valid
+
+            ? "航向数据无效"
+
+            : labels[data.status] ?? "等待 IMU 数据";
+
+    query("#chassis-imu-yaw").textContent =
+
+        format(valid ? data.yaw_deg : null, 3);
+
+    query("#chassis-imu-rate").textContent =
+
+        format(valid ? data.yaw_rate_radps : null, 6);
+
+    query("#chassis-imu-bias").textContent =
+
+        format(data.gyro_bias_z_radps, 6);
+
+    query("#chassis-imu-interval").textContent =
+
+        format(valid ? data.sample_interval_ms : null, 3);
+
+    query("#chassis-imu-id").textContent =
+
+        data.who_am_i ?? "--";
+
+    query("#chassis-imu-calibration").textContent =
+
+        `${data.calibration_count ?? "--"} / ` +
+
+        `${data.calibration_samples ?? 300}`;
+
+    query("#chassis-imu-samples").textContent =
+
+        format(data.sample_count, 0);
+
+    query("#chassis-imu-errors").textContent =
+
+        format(data.error_count, 0);
+
+    query("#chassis-imu-read-time").textContent =
+
+        format(data.max_read_us, 0);
+
+}
+
+
 function render() {
 
     if (!pageState.root || !isVisible()) {
@@ -2050,6 +2216,10 @@ function render() {
 
     query("#chassis-actual-angular").textContent =
         format(chassis.actual_angular_radps, 3);
+
+    renderIMUFeedback(
+        ready ? chassis.imu : null
+    );
 
     query("#chassis-rpc-latency").textContent =
         format(chassis.latency_ms);

@@ -12,6 +12,7 @@
 
 #include "../app/app_speed_pid.h"
 #include "../app/app_chassis.h"
+#include "../app/app_imu.h"
 
 
 // =====================================================
@@ -800,7 +801,7 @@ static uint8_t rpcChassisStop()
 
 /*
  * @description : 获取底盘完整运动状态
- * @return      : 16 字段 CSV 字符串
+ * @return      : 31 字段 CSV 字符串
  */
 static String rpcChassisGetState()
 {
@@ -818,7 +819,7 @@ static String rpcChassisGetState()
 
     String payload;
 
-    payload.reserve(320);
+    payload.reserve(512);
 
     // 1. 当前控制模式
     payload += String(
@@ -878,6 +879,9 @@ static String rpcChassisGetState()
 
     payload += ",";
     payload += String(state.actualAngularRadps, 5);
+
+    // 17～31. IMU 航向状态
+    appImuAppendSnapshot(payload);
 
     return payload;
 }

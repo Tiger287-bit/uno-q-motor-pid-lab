@@ -340,4 +340,7 @@ mcu_rpc.o: \
  /home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/protocol/../bsp/bsp_motor.h \
  /home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/protocol/../bsp/bsp_encoder.h \
  /home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/protocol/../app/app_speed_pid.h \
- /home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/protocol/../app/app_chassis.h
+ /home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/protocol/../app/app_chassis.h \
+ /home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/protocol/../app/app_imu.h \
+ /home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/protocol/../app/app_attitude.h \
+ /home/arduino/ArduinoApps/pid_test/.cache/sketch/sketch/src/protocol/../app/../bsp/bsp_imu.h
