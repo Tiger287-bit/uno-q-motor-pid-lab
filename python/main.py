@@ -43,7 +43,7 @@ from services.encoder_telemetry_service import (
 
 APP_NAME = "Motor PID Lab"
 
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.0"
 
 WEBUI_PORT = 7000
 
@@ -908,7 +908,8 @@ def handle_motor_command(sid, message):
 
                 result = mcu_service.set_chassis_velocity(
                     linear_mmps,
-                    angular_radps
+                    angular_radps,
+                    payload.get("heading_hold", False)
                 )
 
                 return create_command_ack(
@@ -920,6 +921,30 @@ def handle_motor_command(sid, message):
             # -----------------------------------------
             # 11.10 底盘状态读取
             # -----------------------------------------
+
+            if command == "chassis.set_heading_pid":
+
+                if _controller_sid is not None:
+                    require_controller(sid)
+
+                counts = mcu_service.get_encoder_counts()
+
+                if counts["driver_enabled"]:
+                    raise RuntimeError(
+                        "Disable motor driver before tuning heading PID."
+                    )
+
+                result = mcu_service.set_heading_pid(
+                    payload.get("kp"),
+                    payload.get("ki"),
+                    payload.get("kd")
+                )
+
+                return create_command_ack(
+                    command,
+                    True,
+                    result
+                )
 
             if command == "chassis.get_state":
 

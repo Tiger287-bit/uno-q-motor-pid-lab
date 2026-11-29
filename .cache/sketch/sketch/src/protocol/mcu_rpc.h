@@ -8,8 +8,8 @@
 // 1. RPC 协议配置
 // =====================================================
 
-// V7：增加 IMU 航向状态
-constexpr uint32_t MCU_RPC_VERSION = 7;
+// V8：增加航向外环 PID
+constexpr uint32_t MCU_RPC_VERSION = 8;
 
 // MCU 心跳超时时间，单位 ms
 constexpr uint32_t MCU_CONTROL_TIMEOUT_MS = 800;

@@ -9,7 +9,7 @@
 export const APP_CONFIG = Object.freeze({
 
     name: "Motor PID Lab",
-    version: "0.5.0",
+    version: "0.6.0",
     platform: "Arduino UNO Q",
     description: "Robot Base Motion Control & PID Tuning"
 
@@ -200,7 +200,7 @@ export const CHASSIS_CONFIG = Object.freeze({
 
     linear: Object.freeze({
 
-        min: 300,
+        min: 100,
         max: 400,
         default: 350,
         step: 10

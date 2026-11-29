@@ -87,6 +87,7 @@ const pageState = {
 
     // 请求跟踪
     enableRequest: null,
+    headingGainRequest: null,
     motionRequest: null,
     stopRequest: null,
     disableRequest: null,
@@ -448,9 +449,155 @@ function createPage() {
                     </div>
 
                     <p class="chassis-safety-note">
-                        当前 IMU 仅用于航向反馈，
-                        尚未启用航向外环控制。
+                        IMU 为航向外环提供实时反馈。
                         IMU 由独立线程持续采集，运动期间保持航向反馈。
+                    </p>
+
+                </section>
+
+
+
+                <!-- 航向外环 PID -->
+
+                <section class="chassis-panel">
+
+                    <div class="chassis-section-heading">
+
+                        <h3>航向外环 PID</h3>
+
+                        <span id="heading-status">
+                            未启用
+                        </span>
+
+                    </div>
+
+                    <label>
+
+                        <input
+                            id="heading-hold-enabled"
+                            type="checkbox">
+
+                        启用直行航向保持
+
+                    </label>
+
+                    <div class="chassis-metric-grid">
+
+                        ${metric(
+                            "heading-target",
+                            "目标航向",
+                            "°"
+                        )}
+
+                        ${metric(
+                            "heading-actual",
+                            "实际航向",
+                            "°"
+                        )}
+
+                        ${metric(
+                            "heading-error",
+                            "航向误差",
+                            "°"
+                        )}
+
+                        ${metric(
+                            "heading-correction",
+                            "补偿角速度",
+                            "rad/s"
+                        )}
+
+                        ${metric(
+                            "heading-integral",
+                            "积分输出",
+                            "rad/s"
+                        )}
+
+                        ${metric(
+                            "heading-interval",
+                            "控制周期",
+                            "ms"
+                        )}
+
+                    </div>
+
+                    <div class="chassis-section-heading">
+
+                        <h3>航向 PID 参数</h3>
+
+                        <span>Heading PID Gains</span>
+
+                    </div>
+
+                    <div class="chassis-metric-grid">
+
+                        <label>
+                            Kp
+                            <input
+                                id="heading-kp"
+                                type="number"
+                                min="0"
+                                max="5"
+                                step="0.1"
+                                value="1.5">
+                        </label>
+
+                        <label>
+                            Ki
+                            <input
+                                id="heading-ki"
+                                type="number"
+                                min="0"
+                                max="2"
+                                step="0.01"
+                                value="0">
+                        </label>
+
+                        <label>
+                            Kd
+                            <input
+                                id="heading-kd"
+                                type="number"
+                                min="0"
+                                max="1"
+                                step="0.01"
+                                value="0.1">
+                        </label>
+
+                    </div>
+
+                    <div class="chassis-actions">
+
+                        <button
+                            type="button"
+                            class="motor-control-button"
+                            data-chassis-action="heading-gains">
+
+                            应用航向 PID 参数
+
+                        </button>
+
+                    </div>
+
+                    <div class="chassis-system-info">
+
+                        <span>
+                            MCU 当前参数：
+                            <strong id="heading-current-gains">
+                                --
+                            </strong>
+                        </span>
+
+                    </div>
+
+                    <p class="chassis-safety-note">
+
+                        请在驱动器关闭时选择航向保持模式。
+                        直行保持速度上限为 200 mm/s，
+                        低于 50 mm/s 时不启用外环。
+                        手动转向优先。
+                        航向反馈失效时自动关闭驱动器。
+
                     </p>
 
                 </section>
@@ -997,6 +1144,11 @@ function enableChassis() {
         pageState.armed ||
         pageState.enableRequest ||
         pageState.disableRequest ||
+        pageState.headingGainRequest ||
+        (
+            query("#heading-hold-enabled").checked &&
+            pageState.telemetry?.chassis?.imu?.valid !== true
+        ) ||
         pageState.telemetry.driver_enabled ||
         pageState.telemetry.driver_fault ||
         pageState.telemetry.chassis.control_mode !== "none" ||
@@ -1054,6 +1206,10 @@ function emergencyStop(reason, force = false) {
         pageState.stopping;
 
     clearInput();
+
+    query("#heading-hold-enabled").checked = false;
+
+    pageState.headingGainRequest = null;
 
     // 先撤销本地控制权，立即停止发送运动指令及心跳
     pageState.armed = false;
@@ -1240,7 +1396,12 @@ function sendVelocity(velocity) {
 
             "chassis.set_velocity",
 
-            velocity
+            {
+                ...velocity,
+                heading_hold: query(
+                    "#heading-hold-enabled"
+                ).checked
+            }
 
         );
 
@@ -1284,6 +1445,23 @@ function handleAck(message) {
     const payload = message.payload ?? {};
 
     const success = payload.success === true;
+
+    if (id === pageState.headingGainRequest?.id) {
+
+        pageState.headingGainRequest = null;
+
+        feedback(
+            success
+                ? "航向 PID 参数设置成功。"
+                : payload.message ?? "航向 PID 参数设置失败。",
+            success ? "success" : "error"
+        );
+
+        render();
+
+        return;
+
+    }
 
     // 驱动器使能确认
     if (id === pageState.enableRequest?.id) {
@@ -2142,6 +2320,166 @@ function renderIMUFeedback(imu) {
 }
 
 
+
+/*
+ * @description : 检查是否允许修改航向控制配置
+ * @return : true 表示允许修改
+ */
+function canConfigureHeading() {
+
+    return (
+        isReady() &&
+        pageState.telemetry?.driver_enabled === false &&
+        pageState.telemetry?.driver_fault === false &&
+        pageState.telemetry?.chassis?.control_mode === "none" &&
+        !pageState.armed &&
+        !pageState.enableRequest &&
+        !pageState.disableRequest &&
+        !pageState.motionRequest &&
+        !pageState.headingGainRequest &&
+        !pageState.stopping &&
+        isZeroInput()
+    );
+
+}
+
+
+/*
+ * @description : 向 MCU 下发航向 PID 参数
+ */
+function applyHeadingGains() {
+
+    if (!canConfigureHeading()) {
+        return;
+    }
+
+    const kp = query("#heading-kp").valueAsNumber;
+    const ki = query("#heading-ki").valueAsNumber;
+    const kd = query("#heading-kd").valueAsNumber;
+
+    if (
+        !Number.isFinite(kp) ||
+        !Number.isFinite(ki) ||
+        !Number.isFinite(kd) ||
+        kp < 0 || kp > 5 ||
+        ki < 0 || ki > 2 ||
+        kd < 0 || kd > 1
+    ) {
+
+        feedback("航向 PID 参数超出允许范围。", "error");
+
+        return;
+
+    }
+
+    try {
+
+        const id = sendMCUCommand(
+            "chassis.set_heading_pid",
+            { kp, ki, kd }
+        );
+
+        pageState.headingGainRequest = {
+            id,
+            at: performance.now()
+        };
+
+        feedback("等待 MCU 航向 PID 参数确认。", "pending");
+
+    } catch (error) {
+
+        feedback(error.message, "error");
+
+    }
+
+    render();
+
+}
+
+
+/*
+ * @description : 渲染航向 PID 状态
+ * @param heading : 航向 PID 快照
+ * @param imu : IMU 快照
+ */
+function renderHeadingFeedback(heading, imu) {
+
+    const data = heading ?? {};
+
+    const active = data.active === true;
+
+    const hold = query("#heading-hold-enabled");
+
+    if (
+        pageState.headingGainRequest &&
+        performance.now() -
+            pageState.headingGainRequest.at > 1500
+    ) {
+
+        pageState.headingGainRequest = null;
+
+        feedback(
+            "航向 PID 设置确认超时，请核对 MCU 当前参数。",
+            "warning"
+        );
+
+    }
+
+    const configurable = canConfigureHeading();
+
+    hold.disabled = !configurable;
+
+    const labels = [
+        "#heading-kp",
+        "#heading-ki",
+        "#heading-kd",
+        '[data-chassis-action="heading-gains"]'
+    ];
+
+    labels.forEach(selector => {
+
+        query(selector).disabled = !configurable;
+
+    });
+
+    query("#heading-status").textContent =
+
+        active && imu?.valid !== true
+            ? "航向反馈异常"
+            : active
+                ? "航向保持中"
+                : hold.checked
+                    ? "等待有效直行指令"
+                    : "未启用";
+
+    query("#heading-target").textContent =
+        format(data.target_yaw_deg, 3);
+
+    query("#heading-actual").textContent =
+        format(data.actual_yaw_deg, 3);
+
+    query("#heading-error").textContent =
+        format(data.error_deg, 3);
+
+    query("#heading-correction").textContent =
+        format(active ? data.correction_radps : null, 4);
+
+    query("#heading-integral").textContent =
+        format(active ? data.integral_radps : null, 4);
+
+    query("#heading-interval").textContent =
+        format(active ? data.sample_interval_ms : null, 3);
+
+    query("#heading-current-gains").textContent =
+        Number.isFinite(data.kp)
+            ? `Kp=${data.kp.toFixed(3)}, ` +
+              `Ki=${data.ki.toFixed(3)}, ` +
+              `Kd=${data.kd.toFixed(3)}`
+            : "--";
+
+}
+
+
 function render() {
 
     if (!pageState.root || !isVisible()) {
@@ -2221,6 +2559,11 @@ function render() {
         ready ? chassis.imu : null
     );
 
+    renderHeadingFeedback(
+        ready ? chassis.heading : null,
+        ready ? chassis.imu : null
+    );
+
     query("#chassis-rpc-latency").textContent =
         format(chassis.latency_ms);
 
@@ -2251,6 +2594,13 @@ function render() {
         Boolean(pageState.enableRequest) ||
 
         Boolean(pageState.disableRequest) ||
+
+        Boolean(pageState.headingGainRequest) ||
+
+        (
+            query("#heading-hold-enabled").checked &&
+            chassis.imu?.valid !== true
+        ) ||
 
         pageState.stopping ||
 
@@ -2371,6 +2721,12 @@ function handleClick(event) {
 
     switch (button.dataset.chassisAction) {
 
+        case "heading-gains":
+
+            applyHeadingGains();
+
+            break;
+
         case "enable":
 
             enableChassis();
@@ -2402,6 +2758,14 @@ function handleClick(event) {
  * @param event : 输入事件
  */
 function handleInput(event) {
+
+    if (event.target.id === "heading-hold-enabled") {
+
+        render();
+
+        return;
+
+    }
 
     if (
         pageState.hadMotion ||

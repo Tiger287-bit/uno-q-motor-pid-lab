@@ -631,11 +631,11 @@
    "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
    "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
    "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/singletons.cpp",
+   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp",
    "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/singletons.cpp.o"
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/tcp/tcp_client.cpp.o"
   ],
-  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/singletons.cpp"
+  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp"
  },
  {
   "directory": "/",
@@ -689,11 +689,11 @@
    "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
    "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
    "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp",
+   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/singletons.cpp",
    "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/tcp/tcp_client.cpp.o"
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/singletons.cpp.o"
   ],
-  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp"
+  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/singletons.cpp"
  },
  {
   "directory": "/",
@@ -815,6 +815,30 @@
   "directory": "/",
   "arguments": [
    "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
+   "-c",
+   "-x",
+   "assembler-with-cpp",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
+   "-DARDUINO=10607",
+   "-DARDUINO_UNO_Q",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-DARDUINO_ARCH_ZEPHYR",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
+   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
+   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
+   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
+   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/tls-syms.S",
+   "-o",
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/tls-syms.S.o"
+  ],
+  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/tls-syms.S"
+ },
+ {
+  "directory": "/",
+  "arguments": [
+   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
    "-g",
    "-Os",
    "-std=gnu++17",
@@ -861,30 +885,6 @@
    "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/analogReference.cpp.o"
   ],
   "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/analogReference.cpp"
- },
- {
-  "directory": "/",
-  "arguments": [
-   "/home/arduino/.arduino15/packages/zephyr/tools/arm-zephyr-eabi/1.0.1/bin/arm-zephyr-eabi-g++",
-   "-c",
-   "-x",
-   "assembler-with-cpp",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/machine_flags.txt",
-   "-DARDUINO=10607",
-   "-DARDUINO_UNO_Q",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-DARDUINO_ARCH_ZEPHYR",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated",
-   "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
-   "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
-   "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/tls-syms.S",
-   "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/tls-syms.S.o"
-  ],
-  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/tls-syms.S"
  },
  {
   "directory": "/",

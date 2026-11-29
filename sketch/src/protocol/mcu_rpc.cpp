@@ -12,6 +12,7 @@
 #include "../app/app_speed_pid.h"
 #include "../app/app_chassis.h"
 #include "../app/app_imu.h"
+#include "../app/app_heading_pid.h"
 
 
 // =====================================================
@@ -78,6 +79,9 @@ constexpr char RPC_CHASSIS_STOP[] =
 
 constexpr char RPC_CHASSIS_GET_STATE[] =
     "motor_pid_lab_chassis_get_state";
+
+constexpr char RPC_CHASSIS_SET_HEADING_PID[] =
+    "motor_pid_lab_chassis_set_heading_pid";
 
 bool rpcInitialized = false;
 
@@ -717,10 +721,12 @@ static uint8_t rpcSetDeadzoneFeedforward(
  */
 static uint8_t rpcChassisSetVelocity(
     float linearMmps,
-    float angularRadps
+    float angularRadps,
+    uint8_t headingHold
 )
 {
     if (
+        headingHold > 1 ||
         !isfinite(linearMmps) ||
         !isfinite(angularRadps) ||
         fabsf(linearMmps) > CHASSIS_MAX_LINEAR_MMPS ||
@@ -755,7 +761,8 @@ static uint8_t rpcChassisSetVelocity(
     if (
         !appChassisSetVelocity(
             linearMmps,
-            angularRadps
+            angularRadps,
+            headingHold == 1
         )
     )
     {
@@ -798,9 +805,100 @@ static uint8_t rpcChassisStop()
 // 12. 底盘实时状态
 // =====================================================
 
+
+/*
+ * @description : 设置航向外环 PID 参数
+ * @param kp : 比例增益
+ * @param ki : 积分增益
+ * @param kd : 微分增益
+ * @return   : 1 成功，0 拒绝
+ */
+static uint8_t rpcChassisSetHeadingPid(
+    float kp,
+    float ki,
+    float kd
+)
+{
+    // 参数设置只能在驱动器关闭时进行
+    if (
+        !rpcInitialized ||
+        bspMotorIsEnabled() ||
+        controlMode != MotionControlMode::NONE
+    )
+    {
+        return 0;
+    }
+
+    if (
+        !isfinite(kp) ||
+        !isfinite(ki) ||
+        !isfinite(kd) ||
+        kp < 0.0f || kp > 5.0f ||
+        ki < 0.0f || ki > 2.0f ||
+        kd < 0.0f || kd > 1.0f
+    )
+    {
+        return 0;
+    }
+
+    return appHeadingPidSetGains(
+        kp, ki, kd
+    ) ? 1 : 0;
+}
+
+
+/*
+ * @description : 追加航向 PID 状态字段
+ * @param payload : RPC 字符串
+ */
+static void appendHeadingSnapshot(String &payload)
+{
+    HeadingPidState state = {};
+
+    HeadingPidGains gains = {};
+
+    appHeadingPidGetState(state);
+
+    appHeadingPidGetGains(gains);
+
+    payload += ",";
+    payload += String(state.active ? 1 : 0);
+
+    payload += ",";
+    payload += String(state.targetYawRad, 6);
+
+    payload += ",";
+    payload += String(state.actualYawRad, 6);
+
+    payload += ",";
+    payload += String(state.errorRad, 6);
+
+    payload += ",";
+    payload += String(state.actualAngularRadps, 6);
+
+    payload += ",";
+    payload += String(state.integralRadps, 6);
+
+    payload += ",";
+    payload += String(state.correctionRadps, 6);
+
+    payload += ",";
+    payload += String(state.sampleIntervalMs, 3);
+
+    payload += ",";
+    payload += String(gains.kp, 4);
+
+    payload += ",";
+    payload += String(gains.ki, 4);
+
+    payload += ",";
+    payload += String(gains.kd, 4);
+}
+
+
 /*
  * @description : 获取底盘完整运动状态
- * @return      : 31 字段 CSV 字符串
+ * @return      : 42 字段 CSV 字符串
  */
 static String rpcChassisGetState()
 {
@@ -818,7 +916,7 @@ static String rpcChassisGetState()
 
     String payload;
 
-    payload.reserve(512);
+    payload.reserve(640);
 
     // 1. 当前控制模式
     payload += String(
@@ -881,6 +979,9 @@ static String rpcChassisGetState()
 
     // 17～31. IMU 航向状态
     appImuAppendSnapshot(payload);
+
+    // 32～42. 航向 PID 状态
+    appendHeadingSnapshot(payload);
 
     return payload;
 }
@@ -1001,6 +1102,11 @@ bool mcuRpcInit()
     registered &= Bridge.provide_safe(
         RPC_CHASSIS_GET_STATE,
         rpcChassisGetState
+    );
+
+    registered &= Bridge.provide_safe(
+        RPC_CHASSIS_SET_HEADING_PID,
+        rpcChassisSetHeadingPid
     );
 
     rpcInitialized = registered;

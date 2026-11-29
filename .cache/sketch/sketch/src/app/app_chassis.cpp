@@ -2,6 +2,8 @@
 #include "app_chassis.h"
 
 #include "app_speed_pid.h"
+#include "app_heading_pid.h"
+#include "app_imu.h"
 
 #include "../config.h"
 #include "../bsp/bsp_motor.h"
@@ -50,6 +52,8 @@ uint32_t stationarySinceMs = 0;
  */
 void clearTargetState()
 {
+    appHeadingPidStop();
+
     chassisState.active = false;
 
     chassisState.limited = false;
@@ -336,6 +340,8 @@ bool appChassisInit()
 
     chassisState = {};
 
+    appHeadingPidInit();
+
     stationaryTiming = false;
 
     stationarySinceMs = 0;
@@ -459,7 +465,7 @@ bool appChassisCalculateWheelTargets(
  * @param angularRadps : 车体角速度，单位 rad/s
  * @return : true 表示双轮目标设置成功
  */
-bool appChassisSetVelocity(
+static bool applyVelocity(
     float linearMmps,
     float angularRadps
 )
@@ -654,6 +660,327 @@ bool appChassisSetVelocity(
 }
 
 
+
+// =====================================================
+// 航向保持外环控制
+// =====================================================
+
+/*
+ * @description : 航向反馈异常时停止底盘并关闭驱动器
+ */
+static void stopAfterHeadingFault()
+{
+    appChassisStop();
+
+    bspMotorDisable();
+}
+
+
+/*
+ * @description : 读取有效 IMU 航向数据
+ * @param imu   : 输出 IMU 快照
+ * @return      : true 表示航向数据有效
+ */
+static bool readHeadingFeedback(ImuRuntimeState &imu)
+{
+    appImuGetState(imu);
+
+    return
+        imu.initialized &&
+        imu.calibrated &&
+        imu.valid &&
+        imu.status == ImuRuntimeStatus::READY &&
+        isfinite(imu.attitude.yawRad) &&
+        isfinite(imu.attitude.gyroZ);
+}
+
+
+/*
+ * @description : 限制航向保持模式的线速度
+ * @param requestedMmps : 用户请求速度
+ * @return : 限幅后的线速度
+ */
+static float limitHeadingLinearSpeed(
+    float requestedMmps
+)
+{
+    return constrain(
+        requestedMmps,
+        -HEADING_HOLD_MAX_LINEAR_MMPS,
+        HEADING_HOLD_MAX_LINEAR_MMPS
+    );
+}
+
+
+/*
+ * @description : 根据航向反馈更新 PID 并下发双轮目标
+ * @param requestedMmps : 用户请求的线速度
+ * @param imu : 当前有效 IMU 快照
+ * @return : true 表示航向控制成功
+ */
+static bool applyHeadingVelocity(
+    float requestedMmps,
+    const ImuRuntimeState &imu
+)
+{
+    const float linearMmps =
+        limitHeadingLinearSpeed(requestedMmps);
+
+    const float limit =
+        appHeadingPidCalculateLimit(
+            linearMmps,
+            WHEEL_BASE_MM,
+            SPEED_PID_MAX_TARGET_MMPS
+        );
+
+    const float yawRateRadps =
+        ATTITUDE_YAW_SIGN *
+        imu.attitude.gyroZ;
+
+    if (
+        !appHeadingPidUpdate(
+            imu.valid,
+            imu.attitude.yawRad,
+            yawRateRadps,
+            limit,
+            micros()
+        )
+    )
+    {
+        stopAfterHeadingFault();
+
+        return false;
+    }
+
+    HeadingPidState heading = {};
+
+    appHeadingPidGetState(heading);
+
+    // 所有轮速下发仍经过原有底盘安全检查
+    if (
+        !applyVelocity(
+            linearMmps,
+            heading.correctionRadps
+        )
+    )
+    {
+        appChassisStop();
+
+        return false;
+    }
+
+    // requested 表示用户原始指令
+    // target 表示航向补偿后的实际控制目标
+    chassisState.requestedLinearMmps =
+        requestedMmps;
+
+    chassisState.requestedAngularRadps =
+        0.0f;
+
+    chassisState.limited =
+        chassisState.limited ||
+        fabsf(requestedMmps) >
+            HEADING_HOLD_MAX_LINEAR_MMPS;
+
+    return true;
+}
+
+
+/*
+ * @description : 统一底盘运动指令入口
+ */
+bool appChassisSetVelocity(
+    float linearMmps,
+    float angularRadps,
+    bool headingHold
+)
+{
+    if (!initialized)
+    {
+        return false;
+    }
+
+    if (
+        !isfinite(linearMmps) ||
+        !isfinite(angularRadps)
+    )
+    {
+        appChassisStop();
+
+        return false;
+    }
+
+    HeadingPidState heading = {};
+
+    appHeadingPidGetState(heading);
+
+    const bool shouldHold =
+        headingHold &&
+        fabsf(linearMmps) >=
+            HEADING_HOLD_MIN_LINEAR_MMPS &&
+        fabsf(angularRadps) <=
+            HEADING_HOLD_ANGULAR_EPSILON;
+
+    ImuRuntimeState imu = {};
+
+    // 已进入航向闭环时不能因 IMU 失效
+    // 而悄悄降级为普通遥控
+    if (
+        (heading.active || shouldHold) &&
+        !readHeadingFeedback(imu)
+    )
+    {
+        stopAfterHeadingFault();
+
+        return false;
+    }
+
+    // 手动转向、低速或关闭航向保持
+    if (!shouldHold)
+    {
+        appHeadingPidStop();
+
+        return applyVelocity(
+            linearMmps,
+            angularRadps
+        );
+    }
+
+    if (
+        !bspMotorIsEnabled() ||
+        bspMotorFaultActive() ||
+        !appSpeedPidIsReady() ||
+        chassisState.waitingForStop
+    )
+    {
+        appHeadingPidStop();
+
+        return false;
+    }
+
+    // 首次进入直行航向保持时捕获航向
+    // 后续周期性速度指令不会重置目标航向
+    if (!heading.active)
+    {
+        if (
+            !appHeadingPidStart(
+                imu.valid,
+                imu.attitude.yawRad,
+                micros()
+            )
+        )
+        {
+            stopAfterHeadingFault();
+
+            return false;
+        }
+    }
+
+    return applyHeadingVelocity(
+        linearMmps,
+        imu
+    );
+}
+
+
+/*
+ * @description : 执行 MCU 本地航向外环周期更新
+ */
+static void updateHeadingHold()
+{
+    HeadingPidState heading = {};
+
+    appHeadingPidGetState(heading);
+
+    if (!heading.active)
+    {
+        return;
+    }
+
+    if (!chassisState.active)
+    {
+        appHeadingPidStop();
+
+        return;
+    }
+
+    ImuRuntimeState imu = {};
+
+    if (!readHeadingFeedback(imu))
+    {
+        stopAfterHeadingFault();
+
+        return;
+    }
+
+    const float requestedMmps =
+        chassisState.requestedLinearMmps;
+
+    const float linearMmps =
+        limitHeadingLinearSpeed(requestedMmps);
+
+    const float limit =
+        appHeadingPidCalculateLimit(
+            linearMmps,
+            WHEEL_BASE_MM,
+            SPEED_PID_MAX_TARGET_MMPS
+        );
+
+    // 每个主循环都检查数据有效性；
+    // PID 内部自行限制为 20 ms 更新一次
+    if (
+        !appHeadingPidUpdate(
+            imu.valid,
+            imu.attitude.yawRad,
+            ATTITUDE_YAW_SIGN * imu.attitude.gyroZ,
+            limit,
+            micros()
+        )
+    )
+    {
+        stopAfterHeadingFault();
+
+        return;
+    }
+
+    HeadingPidState updated = {};
+
+    appHeadingPidGetState(updated);
+
+    // 只有补偿量改变时才重新下发轮速目标
+    if (
+        updated.correctionRadps ==
+        heading.correctionRadps
+    )
+    {
+        return;
+    }
+
+    if (
+        !applyVelocity(
+            linearMmps,
+            updated.correctionRadps
+        )
+    )
+    {
+        appChassisStop();
+
+        return;
+    }
+
+    chassisState.requestedLinearMmps =
+        requestedMmps;
+
+    chassisState.requestedAngularRadps =
+        0.0f;
+
+    chassisState.limited =
+        chassisState.limited ||
+        fabsf(requestedMmps) >
+            HEADING_HOLD_MAX_LINEAR_MMPS;
+}
+
+
 // =====================================================
 // 8. 底盘停止
 // =====================================================
@@ -762,6 +1089,8 @@ void appChassisUpdate()
 
     // 更新换向等待状态，不自动恢复运动
     updateStopWait();
+
+    updateHeadingHold();
 }
 
 

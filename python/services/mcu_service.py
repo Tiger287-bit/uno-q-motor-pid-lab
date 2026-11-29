@@ -9,6 +9,11 @@ import time
 
 from threading import Lock
 
+from services.heading_snapshot import (
+    HEADING_SNAPSHOT_FIELDS,
+    parse_heading_snapshot
+)
+
 from services.imu_snapshot import (
     IMU_SNAPSHOT_FIELDS,
     parse_imu_snapshot
@@ -19,7 +24,7 @@ from services.imu_snapshot import (
 # 1. RPC 协议配置
 # =====================================================
 
-MCU_RPC_VERSION = 7
+MCU_RPC_VERSION = 8
 
 RPC_TIMEOUT = 1.0
 
@@ -69,6 +74,10 @@ RPC_CHASSIS_STOP = (
 
 RPC_CHASSIS_GET_STATE = (
     "motor_pid_lab_chassis_get_state"
+)
+
+RPC_CHASSIS_SET_HEADING_PID = (
+    "motor_pid_lab_chassis_set_heading_pid"
 )
 
 
@@ -654,7 +663,7 @@ class MCUService:
     def _parse_chassis_snapshot(self, result):
         """
         @description : 解析 MCU 差速底盘状态
-        @param result : 31 字段 CSV 数据
+        @param result : 42 字段 CSV 数据
         @return : 底盘状态字典
         """
 
@@ -663,7 +672,9 @@ class MCUService:
 
         parts = result.split(",")
 
-        if len(parts) != 16 + IMU_SNAPSHOT_FIELDS:
+        if len(parts) != (
+            16 + IMU_SNAPSHOT_FIELDS + HEADING_SNAPSHOT_FIELDS
+        ):
             raise ValueError("Invalid chassis snapshot length.")
 
         mode = int(parts[0])
@@ -728,7 +739,7 @@ class MCUService:
         try:
 
             snapshot["imu"] = parse_imu_snapshot(
-                parts[16:]
+                parts[16:16 + IMU_SNAPSHOT_FIELDS]
             )
 
         except (ValueError, TypeError) as error:
@@ -739,6 +750,10 @@ class MCUService:
                 "valid": False,
                 "message": str(error)
             }
+
+        snapshot["heading"] = parse_heading_snapshot(
+            parts[16 + IMU_SNAPSHOT_FIELDS:]
+        )
 
         return snapshot
 
@@ -808,7 +823,7 @@ class MCUService:
             return self._save_status(
                 self._create_status(
                     "connected",
-                    "MCU RPC V7 chassis and IMU interfaces ready.",
+                    "MCU RPC V8 chassis and heading PID ready.",
                     rpc_version=version,
                     latency_ms=round(total_latency, 3),
                     reachable=True,
@@ -1107,7 +1122,8 @@ class MCUService:
     def set_chassis_velocity(
         self,
         linear_mmps,
-        angular_radps
+        angular_radps,
+        heading_hold=False
     ):
         """
         @description : 设置差速底盘目标运动速度
@@ -1130,6 +1146,9 @@ class MCUService:
             "angular_radps"
         )
 
+        if type(heading_hold) is not bool:
+            raise TypeError("heading_hold must be boolean.")
+
         if linear_mmps == 0 and angular_radps == 0:
 
             return self.stop_chassis()
@@ -1137,13 +1156,41 @@ class MCUService:
         result = self._call_motor(
             RPC_CHASSIS_SET_VELOCITY,
             linear_mmps,
-            angular_radps
+            angular_radps,
+            int(heading_hold)
         )
 
         return {
             **result,
             "linear_mmps": linear_mmps,
-            "angular_radps": angular_radps
+            "angular_radps": angular_radps,
+            "heading_hold": heading_hold
+        }
+
+
+
+    def set_heading_pid(self, kp, ki, kd):
+        """
+        @description : 设置航向外环 PID 参数
+        @return : MCU 指令执行结果
+        """
+
+        kp = self._validate_number(kp, 0.0, 5.0, "kp")
+        ki = self._validate_number(ki, 0.0, 2.0, "ki")
+        kd = self._validate_number(kd, 0.0, 1.0, "kd")
+
+        result = self._call_motor(
+            RPC_CHASSIS_SET_HEADING_PID,
+            kp,
+            ki,
+            kd
+        )
+
+        return {
+            **result,
+            "kp": kp,
+            "ki": ki,
+            "kd": kd
         }
 
 

@@ -4,49 +4,57 @@
 
 #include <Arduino.h>
 
+#include "app_heading_pid.h"
+
+
 // =====================================================
-// 1. 底盘运动状态
+// 1. 航向保持配置
+// =====================================================
+
+// 第一阶段航向闭环调试速度上限
+constexpr float HEADING_HOLD_MAX_LINEAR_MMPS = 200.0f;
+
+// 允许航向保持介入的最低请求速度
+constexpr float HEADING_HOLD_MIN_LINEAR_MMPS = 50.0f;
+
+// 直行角速度判断阈值
+constexpr float HEADING_HOLD_ANGULAR_EPSILON = 0.00001f;
+
+
+// =====================================================
+// 2. 底盘运动状态
 // =====================================================
 
 struct ChassisState
 {
-    // 是否处于底盘控制模式
     bool active;
 
-    // 是否发生速度等比例限幅
     bool limited;
 
-    // 是否正在等待双轮停止
     bool waitingForStop;
 
-    // 用户请求的车体速度
     float requestedLinearMmps;
     float requestedAngularRadps;
 
-    // 限幅后的车体目标速度
     float targetLinearMmps;
     float targetAngularRadps;
 
-    // 双轮最终目标速度
     float targetRightMmps;
     float targetLeftMmps;
 
-    // 双轮斜坡目标速度
     float rampedRightMmps;
     float rampedLeftMmps;
 
-    // 双轮实际速度
     float actualRightMmps;
     float actualLeftMmps;
 
-    // 车体实际速度
     float actualLinearMmps;
     float actualAngularRadps;
 };
 
 
 // =====================================================
-// 2. 模块接口
+// 3. 公共接口
 // =====================================================
 
 /*
@@ -57,20 +65,19 @@ bool appChassisInit();
 
 
 /*
- * @description : 周期性更新底盘运动状态
+ * @description : 周期性更新底盘状态及航向外环
  */
 void appChassisUpdate();
 
 
 /*
  * @description : 根据车体速度计算双轮目标速度
- *                仅执行运动学解算，不驱动电机
- * @param linearMmps : 车体线速度，单位 mm/s
- * @param angularRadps : 车体角速度，单位 rad/s
- * @param rightMmps : 输出右轮目标速度
- * @param leftMmps : 输出左轮目标速度
- * @param limited : 是否发生等比例限幅
- * @return : true 表示解算成功
+ * @param linearMmps   : 车体线速度
+ * @param angularRadps : 车体角速度
+ * @param rightMmps    : 输出右轮目标速度
+ * @param leftMmps     : 输出左轮目标速度
+ * @param limited      : 是否发生速度限幅
+ * @return             : true 表示解算成功
  */
 bool appChassisCalculateWheelTargets(
     float linearMmps,
@@ -82,26 +89,28 @@ bool appChassisCalculateWheelTargets(
 
 
 /*
- * @description : 设置差速底盘目标运动速度
- * @param linearMmps : 车体线速度，单位 mm/s
- * @param angularRadps : 车体角速度，单位 rad/s
- * @return : true 表示双轮目标设置成功
+ * @description : 设置底盘目标运动速度
+ * @param linearMmps   : 目标线速度，mm/s
+ * @param angularRadps : 目标角速度，rad/s
+ * @param headingHold  : 是否请求直行航向保持
+ * @return             : true 表示指令执行成功
  */
 bool appChassisSetVelocity(
     float linearMmps,
-    float angularRadps
+    float angularRadps,
+    bool headingHold = false
 );
 
 
 /*
- * @description : 停止底盘双轮运动
+ * @description : 停止底盘及航向外环
  */
 void appChassisStop();
 
 
 /*
- * @description : 获取底盘实时运动状态
- * @param state : 输出底盘状态结构体
+ * @description : 获取底盘实时状态
+ * @param state : 输出底盘状态
  * @return      : true 表示读取成功
  */
 bool appChassisGetState(
