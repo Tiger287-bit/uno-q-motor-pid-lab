@@ -6,9 +6,13 @@
 #include <math.h>
 
 #include "../config.h"
+
 #include "../bsp/bsp_motor.h"
 #include "../bsp/bsp_encoder.h"
+
 #include "../app/app_speed_pid.h"
+#include "../app/app_chassis.h"
+
 
 // =====================================================
 // 1. RPC 方法及运行状态
@@ -53,11 +57,9 @@ constexpr char RPC_SPEED_SET_TARGET_MMPS[] =
 constexpr char RPC_SPEED_SET_PID[] =
     "motor_pid_lab_set_speed_pid";
 
-// 保留 V4 快照名称及 23 字段格式
 constexpr char RPC_SPEED_SNAPSHOT[] =
     "motor_pid_lab_get_speed_snapshot_v4";
 
-// 死区前馈接口
 constexpr char RPC_DEADZONE_GET[] =
     "motor_pid_lab_get_deadzone_feedforward";
 
@@ -67,29 +69,83 @@ constexpr char RPC_DEADZONE_SET[] =
 constexpr char RPC_KEEPALIVE[] =
     "motor_pid_lab_keepalive";
 
+// 底盘 RPC 接口
+constexpr char RPC_CHASSIS_SET_VELOCITY[] =
+    "motor_pid_lab_chassis_set_velocity";
+
+constexpr char RPC_CHASSIS_STOP[] =
+    "motor_pid_lab_chassis_stop";
+
+constexpr char RPC_CHASSIS_GET_STATE[] =
+    "motor_pid_lab_chassis_get_state";
+
 bool rpcInitialized = false;
 
 bool controlActive = false;
 
 uint32_t lastHeartbeatTime = 0;
 
+uint32_t lastChassisCommandTime = 0;
+
+MotionControlMode controlMode =
+    MotionControlMode::NONE;
+
 }
+
 
 // =====================================================
 // 2. 安全控制
 // =====================================================
 
 /*
- * @description : 停止双轮并关闭驱动器
+ * @description : 停止全部运动并清除控制模式
+ */
+static void stopAllMotion()
+{
+    ChassisState state = {};
+
+    const bool ready =
+        appChassisGetState(state);
+
+    if (!ready)
+    {
+        appChassisStop();
+    }
+    else if (
+        !state.waitingForStop &&
+        (
+            controlMode != MotionControlMode::NONE ||
+            state.active
+        )
+    )
+    {
+        // 进入协调停止及换向等待状态
+        appChassisStop();
+    }
+    else
+    {
+        // 避免重复停止指令重置停止等待计时
+        appSpeedPidStopAll();
+    }
+
+    controlMode = MotionControlMode::NONE;
+
+    lastChassisCommandTime = 0;
+}
+
+
+/*
+ * @description : 停止全部运动并关闭驱动器
  */
 static void emergencyStop()
 {
     controlActive = false;
 
-    appSpeedPidStopAll();
+    stopAllMotion();
 
     bspMotorDisable();
 }
+
 
 /*
  * @description : 检查当前运动控制是否有效
@@ -100,6 +156,7 @@ static bool motionAllowed()
     if (
         !rpcInitialized ||
         !appSpeedPidIsReady() ||
+        !appChassisIsReady() ||
         !controlActive ||
         !bspMotorIsEnabled()
     )
@@ -114,10 +171,25 @@ static bool motionAllowed()
         return false;
     }
 
-    const uint32_t elapsed =
-        millis() - lastHeartbeatTime;
+    const uint32_t now = millis();
 
-    if (elapsed >= MCU_CONTROL_TIMEOUT_MS)
+    // 通用 MCU 心跳保护
+    if (
+        now - lastHeartbeatTime >=
+        MCU_CONTROL_TIMEOUT_MS
+    )
+    {
+        emergencyStop();
+
+        return false;
+    }
+
+    // 底盘速度指令独立超时保护
+    if (
+        controlMode == MotionControlMode::CHASSIS &&
+        now - lastChassisCommandTime >=
+        CHASSIS_COMMAND_TIMEOUT_MS
+    )
     {
         emergencyStop();
 
@@ -126,6 +198,35 @@ static bool motionAllowed()
 
     return true;
 }
+
+
+/*
+ * @description : 检查是否允许进入单轮控制模式
+ * @return      : true 表示允许单轮控制
+ */
+static bool individualMotionAllowed()
+{
+    if (!motionAllowed())
+    {
+        return false;
+    }
+
+    if (controlMode == MotionControlMode::CHASSIS)
+    {
+        return false;
+    }
+
+    ChassisState state = {};
+
+    if (!appChassisGetState(state))
+    {
+        return false;
+    }
+
+    return !state.active &&
+           !state.waitingForStop;
+}
+
 
 // =====================================================
 // 3. 协议版本
@@ -139,6 +240,7 @@ static uint32_t rpcGetProtocolVersion()
 {
     return MCU_RPC_VERSION;
 }
+
 
 // =====================================================
 // 4. 编码器及电机状态
@@ -164,6 +266,7 @@ static MsgPack::arr_t<int32_t> rpcGetEncoderCounts()
 
     return result;
 }
+
 
 /*
  * @description : 获取驱动器及双轮 PWM 状态
@@ -192,6 +295,7 @@ static MsgPack::arr_t<int32_t> rpcGetMotorState()
 
     return result;
 }
+
 
 /*
  * @description : 获取编码器及驱动器完整状态
@@ -246,6 +350,7 @@ static String rpcGetEncoderSnapshot()
     return payload;
 }
 
+
 // =====================================================
 // 5. 驱动器控制
 // =====================================================
@@ -258,7 +363,8 @@ static uint8_t rpcMotorEnable()
 {
     if (
         !rpcInitialized ||
-        !appSpeedPidIsReady()
+        !appSpeedPidIsReady() ||
+        !appChassisIsReady()
     )
     {
         return 0;
@@ -266,10 +372,12 @@ static uint8_t rpcMotorEnable()
 
     controlActive = false;
 
-    appSpeedPidStopAll();
+    stopAllMotion();
 
     if (!bspMotorEnable())
     {
+        emergencyStop();
+
         return 0;
     }
 
@@ -279,6 +387,7 @@ static uint8_t rpcMotorEnable()
 
     return 1;
 }
+
 
 /*
  * @description : 关闭驱动器
@@ -290,6 +399,7 @@ static uint8_t rpcMotorDisable()
 
     return 1;
 }
+
 
 // =====================================================
 // 6. 控制心跳
@@ -310,6 +420,7 @@ static uint8_t rpcKeepalive()
 
     return 1;
 }
+
 
 // =====================================================
 // 7. 开环 PWM 控制
@@ -337,21 +448,33 @@ static uint8_t rpcMotorSetPWM(
 
     if (pwm == 0)
     {
-        appSpeedPidStop(motor);
+        if (controlMode == MotionControlMode::CHASSIS)
+        {
+            stopAllMotion();
+        }
+        else
+        {
+            appSpeedPidStop(motor);
+        }
 
         return 1;
     }
 
-    if (!motionAllowed())
+    if (!individualMotionAllowed())
     {
         return 0;
     }
 
-    return appSpeedPidSetOpenLoopPWM(
-        motor,
-        pwm
-    ) ? 1 : 0;
+    if (!appSpeedPidSetOpenLoopPWM(motor, pwm))
+    {
+        return 0;
+    }
+
+    controlMode = MotionControlMode::INDIVIDUAL;
+
+    return 1;
 }
+
 
 // =====================================================
 // 8. 电机停止
@@ -359,6 +482,7 @@ static uint8_t rpcMotorSetPWM(
 
 /*
  * @description : 停止指定电机
+ *                底盘模式下自动停止全部电机
  * @param motor : 电机编号
  * @return      : 1 表示成功，0 表示失败
  */
@@ -369,10 +493,18 @@ static uint8_t rpcMotorStop(uint8_t motor)
         return 0;
     }
 
-    appSpeedPidStop(motor);
+    if (controlMode == MotionControlMode::CHASSIS)
+    {
+        stopAllMotion();
+    }
+    else
+    {
+        appSpeedPidStop(motor);
+    }
 
     return 1;
 }
+
 
 /*
  * @description : 停止全部电机
@@ -380,20 +512,21 @@ static uint8_t rpcMotorStop(uint8_t motor)
  */
 static uint8_t rpcMotorStopAll()
 {
-    appSpeedPidStopAll();
+    stopAllMotion();
 
     return 1;
 }
 
+
 // =====================================================
-// 9. 速度闭环控制
+// 9. 单轮速度闭环控制
 // =====================================================
 
 /*
- * @description : 设置目标线速度
- * @param motor      : 电机编号
+ * @description : 设置指定电机目标线速度
+ * @param motor : 电机编号
  * @param targetMmps : 目标速度，单位 mm/s
- * @return           : 1 表示成功，0 表示失败
+ * @return : 1 表示成功，0 表示失败
  */
 static uint8_t rpcSetSpeedTargetMMPS(
     uint8_t motor,
@@ -411,27 +544,35 @@ static uint8_t rpcSetSpeedTargetMMPS(
 
     if (fabsf(targetMmps) < 0.001f)
     {
-        appSpeedPidStop(motor);
-
-        return 1;
+        return rpcMotorStop(motor);
     }
 
-    if (!motionAllowed())
+    if (!individualMotionAllowed())
     {
         return 0;
     }
 
-    return appSpeedPidSetTargetMMPS(
-        motor,
-        targetMmps
-    ) ? 1 : 0;
+    if (
+        !appSpeedPidSetTargetMMPS(
+            motor,
+            targetMmps
+        )
+    )
+    {
+        return 0;
+    }
+
+    controlMode = MotionControlMode::INDIVIDUAL;
+
+    return 1;
 }
+
 
 /*
  * @description : 设置目标转速，兼容 RPM 接口
- * @param motor     : 电机编号
- * @param targetRpm : 目标转速
- * @return          : 1 表示成功，0 表示失败
+ * @param motor : 电机编号
+ * @param targetRpm : 目标转速，单位 RPM
+ * @return : 1 表示成功，0 表示失败
  */
 static uint8_t rpcSetSpeedTarget(
     uint8_t motor,
@@ -452,13 +593,14 @@ static uint8_t rpcSetSpeedTarget(
     );
 }
 
+
 /*
  * @description : 设置指定电机 PID 参数
  * @param motor : 电机编号
- * @param kp    : 比例系数
- * @param ki    : 积分系数
- * @param kd    : 微分系数
- * @return      : 1 表示成功，0 表示失败
+ * @param kp : 比例系数
+ * @param ki : 积分系数
+ * @param kd : 微分系数
+ * @return : 1 表示成功，0 表示失败
  */
 static uint8_t rpcSetSpeedPID(
     uint8_t motor,
@@ -469,7 +611,8 @@ static uint8_t rpcSetSpeedPID(
 {
     if (
         !rpcInitialized ||
-        !appSpeedPidIsReady()
+        !appSpeedPidIsReady() ||
+        controlMode == MotionControlMode::CHASSIS
     )
     {
         return 0;
@@ -482,6 +625,7 @@ static uint8_t rpcSetSpeedPID(
         kd
     ) ? 1 : 0;
 }
+
 
 /*
  * @description : 获取双轮速度状态
@@ -496,6 +640,7 @@ static String rpcGetSpeedSnapshot()
 
     return appSpeedPidGetSnapshot();
 }
+
 
 // =====================================================
 // 10. 死区前馈参数
@@ -532,6 +677,7 @@ static String rpcGetDeadzoneFeedforward()
     return payload;
 }
 
+
 /*
  * @description : 设置双轮死区前馈参数
  * @param m1PWM : M1 右轮前馈 PWM
@@ -558,8 +704,187 @@ static uint8_t rpcSetDeadzoneFeedforward(
     ) ? 1 : 0;
 }
 
+
 // =====================================================
-// 11. 初始化 Router Bridge
+// 11. 差速底盘运动控制
+// =====================================================
+
+/*
+ * @description : 设置底盘目标线速度及角速度
+ * @param linearMmps : 车体线速度，单位 mm/s
+ * @param angularRadps : 车体角速度，单位 rad/s
+ * @return : 1 表示成功，0 表示拒绝
+ */
+static uint8_t rpcChassisSetVelocity(
+    float linearMmps,
+    float angularRadps
+)
+{
+    if (
+        !isfinite(linearMmps) ||
+        !isfinite(angularRadps) ||
+        fabsf(linearMmps) > CHASSIS_MAX_LINEAR_MMPS ||
+        fabsf(angularRadps) > CHASSIS_MAX_ANGULAR_RADPS
+    )
+    {
+        return 0;
+    }
+
+    // 零速度指令始终允许停止
+    if (
+        fabsf(linearMmps) < 0.001f &&
+        fabsf(angularRadps) < 0.00001f
+    )
+    {
+        stopAllMotion();
+
+        return 1;
+    }
+
+    if (!motionAllowed())
+    {
+        return 0;
+    }
+
+    // 必须先结束单轮控制模式
+    if (controlMode == MotionControlMode::INDIVIDUAL)
+    {
+        return 0;
+    }
+
+    if (
+        !appChassisSetVelocity(
+            linearMmps,
+            angularRadps
+        )
+    )
+    {
+        // 换向保护触发时停止双轮，
+        // 等待下一次有效速度指令
+        ChassisState state = {};
+
+        if (
+            !appChassisGetState(state) ||
+            !state.active
+        )
+        {
+            stopAllMotion();
+        }
+
+        return 0;
+    }
+
+    controlMode = MotionControlMode::CHASSIS;
+
+    lastChassisCommandTime = millis();
+
+    return 1;
+}
+
+
+/*
+ * @description : 停止差速底盘运动
+ * @return      : 1 表示成功
+ */
+static uint8_t rpcChassisStop()
+{
+    stopAllMotion();
+
+    return 1;
+}
+
+
+// =====================================================
+// 12. 底盘实时状态
+// =====================================================
+
+/*
+ * @description : 获取底盘完整运动状态
+ * @return      : 16 字段 CSV 字符串
+ */
+static String rpcChassisGetState()
+{
+    if (!rpcInitialized)
+    {
+        return "";
+    }
+
+    ChassisState state = {};
+
+    if (!appChassisGetState(state))
+    {
+        return "";
+    }
+
+    String payload;
+
+    payload.reserve(320);
+
+    // 1. 当前控制模式
+    payload += String(
+        static_cast<uint8_t>(controlMode)
+    );
+
+    // 2. 底盘控制是否激活
+    payload += ",";
+    payload += String(state.active ? 1 : 0);
+
+    // 3. 是否发生速度限幅
+    payload += ",";
+    payload += String(state.limited ? 1 : 0);
+
+    // 4. 是否等待双轮停止
+    payload += ",";
+    payload += String(state.waitingForStop ? 1 : 0);
+
+    // 5～6. 用户请求速度
+    payload += ",";
+    payload += String(state.requestedLinearMmps, 3);
+
+    payload += ",";
+    payload += String(state.requestedAngularRadps, 5);
+
+    // 7～8. 限幅后的车体目标速度
+    payload += ",";
+    payload += String(state.targetLinearMmps, 3);
+
+    payload += ",";
+    payload += String(state.targetAngularRadps, 5);
+
+    // 9～10. 双轮最终目标速度
+    payload += ",";
+    payload += String(state.targetRightMmps, 3);
+
+    payload += ",";
+    payload += String(state.targetLeftMmps, 3);
+
+    // 11～12. 双轮斜坡目标速度
+    payload += ",";
+    payload += String(state.rampedRightMmps, 3);
+
+    payload += ",";
+    payload += String(state.rampedLeftMmps, 3);
+
+    // 13～14. 双轮实际速度
+    payload += ",";
+    payload += String(state.actualRightMmps, 3);
+
+    payload += ",";
+    payload += String(state.actualLeftMmps, 3);
+
+    // 15～16. 车体实际速度
+    payload += ",";
+    payload += String(state.actualLinearMmps, 3);
+
+    payload += ",";
+    payload += String(state.actualAngularRadps, 5);
+
+    return payload;
+}
+
+
+// =====================================================
+// 13. Router Bridge 初始化
 // =====================================================
 
 /*
@@ -660,6 +985,21 @@ bool mcuRpcInit()
         rpcKeepalive
     );
 
+    registered &= Bridge.provide_safe(
+        RPC_CHASSIS_SET_VELOCITY,
+        rpcChassisSetVelocity
+    );
+
+    registered &= Bridge.provide_safe(
+        RPC_CHASSIS_STOP,
+        rpcChassisStop
+    );
+
+    registered &= Bridge.provide_safe(
+        RPC_CHASSIS_GET_STATE,
+        rpcChassisGetState
+    );
+
     rpcInitialized = registered;
 
     if (!rpcInitialized)
@@ -670,8 +1010,9 @@ bool mcuRpcInit()
     return rpcInitialized;
 }
 
+
 // =====================================================
-// 12. MCU 本地安全检查
+// 14. MCU 本地安全检查
 // =====================================================
 
 /*
@@ -681,7 +1022,13 @@ void mcuRpcUpdate()
 {
     if (!bspMotorIsEnabled())
     {
-        controlActive = false;
+        if (
+            controlActive ||
+            controlMode != MotionControlMode::NONE
+        )
+        {
+            emergencyStop();
+        }
 
         return;
     }
@@ -689,5 +1036,25 @@ void mcuRpcUpdate()
     if (!motionAllowed())
     {
         emergencyStop();
+
+        return;
+    }
+
+    // 底盘模块意外退出时结束底盘控制
+    if (controlMode == MotionControlMode::CHASSIS)
+    {
+        ChassisState state = {};
+
+        if (!appChassisGetState(state))
+        {
+            emergencyStop();
+
+            return;
+        }
+
+        if (!state.active)
+        {
+            stopAllMotion();
+        }
     }
 }

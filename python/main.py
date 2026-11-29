@@ -1,6 +1,6 @@
 """
 @description : Motor PID Lab 应用入口
-             : 负责 WebUI、MCU 控制及实时遥测
+             : WebUI、轮速控制、差速底盘及实时遥测
 """
 
 import logging
@@ -24,7 +24,11 @@ from services.mcu_service import (
     MCUService,
     MCU_RPC_VERSION,
     WHEEL_DIAMETER_MM,
-    MAX_TARGET_MMPS
+    WHEEL_BASE_MM,
+    MAX_TARGET_MMPS,
+    MAX_CHASSIS_LINEAR_MMPS,
+    MAX_CHASSIS_ANGULAR_RADPS,
+    CHASSIS_COMMAND_TIMEOUT_MS
 )
 
 from services.encoder_telemetry_service import (
@@ -39,7 +43,7 @@ from services.encoder_telemetry_service import (
 
 APP_NAME = "Motor PID Lab"
 
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.4.0"
 
 WEBUI_PORT = 7000
 
@@ -102,7 +106,8 @@ def create_device_status(status=None):
     current_status.update({
         "server": APP_NAME,
         "server_version": APP_VERSION,
-        "speed_unit": "mm/s"
+        "speed_unit": "mm/s",
+        "angular_speed_unit": "rad/s"
     })
 
     return create_message(
@@ -162,8 +167,10 @@ def require_controller(sid):
     @param sid : Socket.IO 客户端 ID
     """
 
-    if sid != _controller_sid:
-
+    if (
+        _controller_sid is None
+        or sid != _controller_sid
+    ):
         raise RuntimeError(
             "Current client does not own motion control."
         )
@@ -186,9 +193,11 @@ def disable_and_release():
     """
 
     try:
+
         return mcu_service.disable_driver()
 
     finally:
+
         release_controller()
 
 
@@ -231,7 +240,7 @@ def enable_controller(sid):
 
 def check_controller_timeout():
     """
-    @description : 主动检查控制权超时和 MCU 状态
+    @description : 主动检查控制权超时及 MCU 状态
     """
 
     with _control_lock:
@@ -291,7 +300,7 @@ def handle_connect(sid):
 
 def handle_disconnect(sid):
     """
-    @description : 客户端断线时释放运动控制权
+    @description : 客户端断开时释放运动控制权
     @param sid : Socket.IO 客户端 ID
     """
 
@@ -385,8 +394,10 @@ def handle_motion_heartbeat(sid, message):
 
     with _control_lock:
 
-        if sid != _controller_sid:
-
+        if (
+            _controller_sid is None
+            or sid != _controller_sid
+        ):
             return create_message(
                 "motion.heartbeat.ack",
                 {"success": False}
@@ -431,8 +442,10 @@ def handle_motion_release(sid, message):
 
     with _control_lock:
 
-        if sid != _controller_sid:
-
+        if (
+            _controller_sid is None
+            or sid != _controller_sid
+        ):
             return create_message(
                 "motion.release.ack",
                 {"success": False}
@@ -455,15 +468,20 @@ def handle_motion_release(sid, message):
 
 
 # =====================================================
-# 9. 构建电机状态
+# 9. 构建电机及底盘状态
 # =====================================================
 
-def build_motor_snapshot(counts, speed=None):
+def build_motor_snapshot(
+    counts,
+    speed=None,
+    chassis=None
+):
     """
-    @description : 构建双轮电机完整状态
+    @description : 构建双轮电机及底盘完整状态
     @param counts : 编码器及驱动器状态
-    @param speed : MCU 速度 PID 状态
-    @return : 双轮状态字典
+    @param speed : 双轮速度 PID 状态
+    @param chassis : 底盘状态
+    @return : 完整状态字典
     """
 
     motors = {}
@@ -506,15 +524,12 @@ def build_motor_snapshot(counts, speed=None):
 
             motor.update(pid)
 
-            # RPM 兼容字段
             motor["rpm"] = pid["actual_rpm"]
 
-            # 原生 mm/s 速度
             motor["linear_speed_mmps"] = (
                 pid["actual_mmps"]
             )
 
-            # ROS 2 兼容速度
             motor["linear_speed_mps"] = round(
                 pid["actual_mmps"] / 1000.0,
                 6
@@ -522,25 +537,38 @@ def build_motor_snapshot(counts, speed=None):
 
         motors[motor_id] = motor
 
-    return {
+    snapshot = {
         "driver_enabled": counts["driver_enabled"],
         "driver_fault": counts["driver_fault"],
         "encoder_cpr": ENCODER_CPR,
         "wheel_diameter_mm": WHEEL_DIAMETER_MM,
+        "wheel_base_mm": WHEEL_BASE_MM,
         "speed_unit": "mm/s",
+        "angular_speed_unit": "rad/s",
         "motors": motors
     }
+
+    if chassis is not None:
+
+        snapshot["chassis"] = dict(chassis)
+
+        snapshot["control_mode"] = (
+            chassis["control_mode"]
+        )
+
+    return snapshot
 
 
 # =====================================================
 # 10. 构建实时遥测
 # =====================================================
 
-def build_telemetry(counts, speed):
+def build_telemetry(counts, speed, chassis):
     """
-    @description : 合并编码器及 MCU PID 遥测
+    @description : 合并编码器、PID 与底盘遥测
     @param counts : 编码器快照
-    @param speed : MCU PID 快照
+    @param speed : PID 快照
+    @param chassis : 底盘状态快照
     @return : 完整遥测消息
     """
 
@@ -550,17 +578,30 @@ def build_telemetry(counts, speed):
 
     snapshot = build_motor_snapshot(
         counts,
-        speed
+        speed,
+        chassis
     )
 
     telemetry.update({
         "driver_enabled": snapshot["driver_enabled"],
         "driver_fault": snapshot["driver_fault"],
+
         "encoder_cpr": ENCODER_CPR,
+
         "wheel_diameter_mm": WHEEL_DIAMETER_MM,
+        "wheel_base_mm": WHEEL_BASE_MM,
+
         "speed_unit": "mm/s",
+        "angular_speed_unit": "rad/s",
+
+        "control_mode": chassis["control_mode"],
+
         "pid_sample_interval_ms": speed["sample_interval_ms"],
-        "pid_rpc_latency_ms": speed["latency_ms"]
+        "pid_rpc_latency_ms": speed["latency_ms"],
+
+        "chassis_rpc_latency_ms": chassis["latency_ms"],
+
+        "chassis": dict(chassis)
     })
 
     for motor_id in ("M1", "M2"):
@@ -573,12 +614,12 @@ def build_telemetry(counts, speed):
 
 
 # =====================================================
-# 11. 电机控制指令
+# 11. 运动控制指令
 # =====================================================
 
 def handle_motor_command(sid, message):
     """
-    @description : 处理电机开环和闭环控制指令
+    @description : 处理单轮及底盘运动控制指令
     @param sid : Socket.IO 客户端 ID
     @param message : 控制消息
     @return : 控制指令 ACK
@@ -643,11 +684,22 @@ def handle_motor_command(sid, message):
                     }
                 )
 
+            if command == "chassis.stop":
+
+                result = mcu_service.stop_chassis()
+
+                return create_command_ack(
+                    command,
+                    True,
+                    result
+                )
+
             # -----------------------------------------
             # 11.2 普通控制就绪检查
             # -----------------------------------------
 
             if not mcu_service.is_ready():
+
                 raise RuntimeError("MCU is not ready.")
 
             # -----------------------------------------
@@ -723,7 +775,7 @@ def handle_motor_command(sid, message):
                 )
 
             # -----------------------------------------
-            # 11.5 原生 mm/s 速度控制
+            # 11.5 单轮线速度控制
             # -----------------------------------------
 
             if command == "pid.set_target_mmps":
@@ -768,9 +820,7 @@ def handle_motor_command(sid, message):
                 motor_id = payload.get("motor_id")
 
                 kp = payload.get("kp")
-
                 ki = payload.get("ki")
-
                 kd = payload.get("kd")
 
                 result = mcu_service.set_speed_pid(
@@ -815,7 +865,6 @@ def handle_motor_command(sid, message):
                 if _controller_sid is not None:
                     require_controller(sid)
 
-                # 读取 MCU 实际驱动器状态
                 counts = mcu_service.get_encoder_counts()
 
                 if counts["driver_enabled"]:
@@ -841,7 +890,48 @@ def handle_motor_command(sid, message):
                 )
 
             # -----------------------------------------
-            # 11.9 主动请求遥测
+            # 11.9 差速底盘运动控制
+            # -----------------------------------------
+
+            if command == "chassis.set_velocity":
+
+                require_controller(sid)
+
+                linear_mmps = payload.get(
+                    "linear_mmps"
+                )
+
+                angular_radps = payload.get(
+                    "angular_radps"
+                )
+
+                result = mcu_service.set_chassis_velocity(
+                    linear_mmps,
+                    angular_radps
+                )
+
+                return create_command_ack(
+                    command,
+                    True,
+                    result
+                )
+
+            # -----------------------------------------
+            # 11.10 底盘状态读取
+            # -----------------------------------------
+
+            if command == "chassis.get_state":
+
+                result = mcu_service.get_chassis_state()
+
+                return create_command_ack(
+                    command,
+                    True,
+                    result
+                )
+
+            # -----------------------------------------
+            # 11.11 主动请求遥测
             # -----------------------------------------
 
             if command == "telemetry.request":
@@ -850,12 +940,15 @@ def handle_motor_command(sid, message):
 
                 speed = mcu_service.get_speed_snapshot()
 
+                chassis = mcu_service.get_chassis_state()
+
                 return create_command_ack(
                     command,
                     True,
                     build_motor_snapshot(
                         counts,
-                        speed
+                        speed,
+                        chassis
                     )
                 )
 
@@ -900,9 +993,8 @@ def handle_command(sid, message):
     handlers = {
         **MESSAGE_HANDLERS,
 
-        "command": lambda request: handle_motor_command(
-            sid,
-            request
+        "command": lambda request: (
+            handle_motor_command(sid, request)
         ),
 
         "motion.heartbeat": lambda request: (
@@ -919,7 +1011,6 @@ def handle_command(sid, message):
         handlers
     )
 
-    # 避免持续广播心跳确认消息
     if response.get("type") == "motion.heartbeat.ack":
         return
 
@@ -952,17 +1043,65 @@ def get_health():
         "success": True,
         "app": APP_NAME,
         "version": APP_VERSION,
+
         "protocol_version": PROTOCOL_VERSION,
         "mcu_rpc_version": MCU_RPC_VERSION,
+
         "transport": "socket.io",
         "port": WEBUI_PORT,
+
         "encoder_cpr": ENCODER_CPR,
+
         "wheel_diameter_mm": WHEEL_DIAMETER_MM,
+        "wheel_base_mm": WHEEL_BASE_MM,
+
         "speed_unit": "mm/s",
+        "angular_speed_unit": "rad/s",
+
         "max_target_mmps": MAX_TARGET_MMPS,
+
+        "max_chassis_linear_mmps": MAX_CHASSIS_LINEAR_MMPS,
+
+        "max_chassis_angular_radps": MAX_CHASSIS_ANGULAR_RADPS,
+
+        "chassis_command_timeout_ms": (
+            CHASSIS_COMMAND_TIMEOUT_MS
+        ),
+
         "mcu_ready": mcu_service.is_ready(),
+
         "mcu": mcu_service.get_status()
     }
+
+
+def get_chassis_status():
+    """
+    @description : 获取底盘实时状态
+    @return : 底盘状态 HTTP 响应
+    """
+
+    if not mcu_service.is_ready():
+
+        return {
+            "success": False,
+            "message": "MCU is not ready."
+        }
+
+    try:
+
+        state = mcu_service.get_chassis_state()
+
+        return {
+            "success": True,
+            "chassis": state
+        }
+
+    except Exception as error:
+
+        return {
+            "success": False,
+            "message": str(error)
+        }
 
 
 # =====================================================
@@ -1014,7 +1153,7 @@ def publish_device_status(status):
 
 def user_loop():
     """
-    @description : MCU 探测、控制安全及实时遥测
+    @description : MCU 探测、运动安全及实时遥测
     """
 
     global _next_mcu_probe_at
@@ -1025,7 +1164,10 @@ def user_loop():
 
     check_controller_timeout()
 
-    # 定期检测 MCU 通信
+    # -----------------------------------------
+    # 15.1 定期检测 MCU 通信
+    # -----------------------------------------
+
     if cycle_started >= _next_mcu_probe_at:
 
         try:
@@ -1044,7 +1186,10 @@ def user_loop():
             time.monotonic() + MCU_PROBE_INTERVAL
         )
 
-    # 读取实时遥测
+    # -----------------------------------------
+    # 15.2 读取实时遥测
+    # -----------------------------------------
+
     if mcu_service.is_ready():
 
         try:
@@ -1053,9 +1198,12 @@ def user_loop():
 
             speed = mcu_service.get_speed_snapshot()
 
+            chassis = mcu_service.get_chassis_state()
+
             telemetry = build_telemetry(
                 counts,
-                speed
+                speed,
+                chassis
             )
 
             _latest_telemetry = telemetry
@@ -1112,6 +1260,10 @@ def user_loop():
 
         check_controller_timeout()
 
+    # -----------------------------------------
+    # 15.3 控制遥测刷新频率
+    # -----------------------------------------
+
     elapsed = time.monotonic() - cycle_started
 
     remaining = TELEMETRY_INTERVAL - elapsed
@@ -1126,7 +1278,7 @@ def user_loop():
 
 def initialize_webui():
     """
-    @description : 注册 WebUI 事件和 HTTP 接口
+    @description : 注册 WebUI 事件及 HTTP 接口
     """
 
     ui.on_connect(handle_connect)
@@ -1142,6 +1294,12 @@ def initialize_webui():
         "GET",
         "/api/health",
         get_health
+    )
+
+    ui.expose_api(
+        "GET",
+        "/api/chassis",
+        get_chassis_status
     )
 
 
@@ -1188,7 +1346,19 @@ def initialize_application():
         WHEEL_DIAMETER_MM
     )
 
+    logger.info(
+        "Wheel base: %.1f mm",
+        WHEEL_BASE_MM
+    )
+
+    logger.info(
+        "Chassis command timeout: %s ms",
+        CHASSIS_COMMAND_TIMEOUT_MS
+    )
+
     logger.info("Primary speed unit: mm/s")
+
+    logger.info("Angular speed unit: rad/s")
 
 
 # =====================================================

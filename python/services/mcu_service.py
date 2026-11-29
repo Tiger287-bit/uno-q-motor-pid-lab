@@ -1,6 +1,6 @@
 """
 @description : Motor PID Lab MCU 通信服务
-             : 支持 RPC V5、双轮速度闭环及死区前馈参数
+             : 支持 RPC V6、轮速 PI 及差速底盘控制
 """
 
 import logging
@@ -14,7 +14,7 @@ from threading import Lock
 # 1. RPC 协议配置
 # =====================================================
 
-MCU_RPC_VERSION = 5
+MCU_RPC_VERSION = 6
 
 RPC_TIMEOUT = 1.0
 
@@ -54,9 +54,21 @@ RPC_DEADZONE_SET = (
 
 RPC_KEEPALIVE = "motor_pid_lab_keepalive"
 
+RPC_CHASSIS_SET_VELOCITY = (
+    "motor_pid_lab_chassis_set_velocity"
+)
+
+RPC_CHASSIS_STOP = (
+    "motor_pid_lab_chassis_stop"
+)
+
+RPC_CHASSIS_GET_STATE = (
+    "motor_pid_lab_chassis_get_state"
+)
+
 
 # =====================================================
-# 2. 电机及 PID 参数
+# 2. 电机及底盘参数
 # =====================================================
 
 MOTOR_INDEX = {
@@ -70,11 +82,19 @@ MOTOR_DEADZONE_MAX_PWM = 100
 
 WHEEL_DIAMETER_MM = 65.0
 
+WHEEL_BASE_MM = 153.5
+
 RPM_TO_MMPS = math.pi * WHEEL_DIAMETER_MM / 60.0
 
 MAX_TARGET_RPM = 120.0
 
 MAX_TARGET_MMPS = MAX_TARGET_RPM * RPM_TO_MMPS
+
+MAX_CHASSIS_LINEAR_MMPS = 1000.0
+
+MAX_CHASSIS_ANGULAR_RADPS = 10.0
+
+CHASSIS_COMMAND_TIMEOUT_MS = 600
 
 MAX_KP = 50.0
 
@@ -87,6 +107,27 @@ CONTROL_MODES = {
     1: "pwm",
     2: "pid"
 }
+
+MOTION_CONTROL_MODES = {
+    0: "none",
+    1: "individual",
+    2: "chassis"
+}
+
+CHASSIS_STATE_FIELDS = (
+    "requested_linear_mmps",
+    "requested_angular_radps",
+    "target_linear_mmps",
+    "target_angular_radps",
+    "target_right_mmps",
+    "target_left_mmps",
+    "ramped_right_mmps",
+    "ramped_left_mmps",
+    "actual_right_mmps",
+    "actual_left_mmps",
+    "actual_linear_mmps",
+    "actual_angular_radps"
+)
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +166,7 @@ class MCUService:
             "MCU has not been checked yet."
         )
 
+
     # =================================================
     # 4. 状态管理
     # =================================================
@@ -157,6 +199,7 @@ class MCUService:
             "message": message
         }
 
+
     def _save_status(self, status):
         """
         @description : 更新 MCU 状态缓存
@@ -169,6 +212,7 @@ class MCUService:
 
             return dict(self._status)
 
+
     def get_status(self):
         """
         @description : 获取当前 MCU 状态
@@ -178,10 +222,11 @@ class MCUService:
         with self._status_lock:
             return dict(self._status)
 
+
     def is_ready(self):
         """
         @description : 检查 MCU 是否就绪
-        @return : bool
+        @return : true 表示 MCU 已经就绪
         """
 
         status = self.get_status()
@@ -193,6 +238,7 @@ class MCUService:
             and status["motion_ready"] is True
         )
 
+
     def _mark_rpc_error(
         self,
         message,
@@ -200,6 +246,8 @@ class MCUService:
     ):
         """
         @description : 保存 RPC 异常状态
+        @param message : 异常信息
+        @param reachable : MCU 是否仍可访问
         """
 
         previous = self.get_status()
@@ -214,6 +262,7 @@ class MCUService:
             )
         )
 
+
     # =================================================
     # 5. RPC 调用
     # =================================================
@@ -223,7 +272,7 @@ class MCUService:
         @description : 执行 Arduino Bridge RPC
         @param method : RPC 方法名称
         @param args : RPC 参数
-        @return : RPC 返回值与耗时
+        @return : RPC 返回值及耗时
         """
 
         with self._rpc_lock:
@@ -243,6 +292,7 @@ class MCUService:
 
         return result, latency_ms
 
+
     def _require_ready(self):
         """
         @description : 检查 MCU 就绪状态
@@ -251,6 +301,7 @@ class MCUService:
         if not self.is_ready():
             raise RuntimeError("MCU is not ready.")
 
+
     def _call_motor(
         self,
         method,
@@ -258,7 +309,7 @@ class MCUService:
         require_ready=True
     ):
         """
-        @description : 执行电机控制指令
+        @description : 执行运动控制 RPC
         @return : 指令执行结果
         """
 
@@ -292,6 +343,37 @@ class MCUService:
             "latency_ms": latency_ms
         }
 
+
+    def _read_snapshot(self, method, parser):
+        """
+        @description : 读取并解析指定 MCU 快照
+        @param method : RPC 方法名称
+        @param parser : 快照解析函数
+        @return : 快照字典及 RPC 延迟
+        """
+
+        self._require_ready()
+
+        try:
+
+            result, latency_ms = self._call(method)
+
+            snapshot = parser(result)
+
+            snapshot["latency_ms"] = latency_ms
+
+            return snapshot
+
+        except Exception as error:
+
+            self._mark_rpc_error(
+                f"Snapshot failed: {method}: {error}",
+                reachable=not isinstance(error, TimeoutError)
+            )
+
+            raise
+
+
     # =================================================
     # 6. 参数验证
     # =================================================
@@ -311,6 +393,7 @@ class MCUService:
             raise ValueError("Invalid motor ID.")
 
         return MOTOR_INDEX[motor_id]
+
 
     @staticmethod
     def _validate_number(
@@ -341,6 +424,7 @@ class MCUService:
 
         return value
 
+
     @staticmethod
     def _validate_deadzone_pwm(value, name):
         """
@@ -351,9 +435,7 @@ class MCUService:
         """
 
         if type(value) is not int:
-            raise TypeError(
-                f"{name} must be an integer."
-            )
+            raise TypeError(f"{name} must be an integer.")
 
         if not 0 <= value <= MOTOR_DEADZONE_MAX_PWM:
 
@@ -363,6 +445,7 @@ class MCUService:
             )
 
         return value
+
 
     # =================================================
     # 7. 编码器快照解析
@@ -381,9 +464,7 @@ class MCUService:
         parts = result.split(",")
 
         if len(parts) != 6:
-            raise ValueError(
-                "Invalid encoder snapshot length."
-            )
+            raise ValueError("Invalid encoder snapshot length.")
 
         (
             m1_count,
@@ -415,6 +496,7 @@ class MCUService:
             "m2_pwm": m2_pwm
         }
 
+
     # =================================================
     # 8. 速度快照解析
     # =================================================
@@ -432,9 +514,7 @@ class MCUService:
         parts = result.split(",")
 
         if len(parts) != 23:
-            raise ValueError(
-                "Invalid speed snapshot length."
-            )
+            raise ValueError("Invalid speed snapshot length.")
 
         sample_interval_ms = float(parts[0])
 
@@ -454,23 +534,17 @@ class MCUService:
             mode = int(parts[offset])
 
             target_mmps = float(parts[offset + 1])
-
             actual_mmps = float(parts[offset + 2])
-
             error_mmps = float(parts[offset + 3])
 
             target_rpm = float(parts[offset + 4])
-
             actual_rpm = float(parts[offset + 5])
-
             error_rpm = float(parts[offset + 6])
 
             pwm = int(parts[offset + 7])
 
             kp = float(parts[offset + 8])
-
             ki = float(parts[offset + 9])
-
             kd = float(parts[offset + 10])
 
             if mode not in CONTROL_MODES:
@@ -516,17 +590,14 @@ class MCUService:
             motors[motor_id] = {
                 "mode": CONTROL_MODES[mode],
 
-                # MCU 内部斜坡目标及速度反馈
                 "target_mmps": target_mmps,
                 "actual_mmps": actual_mmps,
                 "error_mmps": error_mmps,
 
-                # RPM 兼容数据
                 "target_rpm": target_rpm,
                 "actual_rpm": actual_rpm,
                 "error_rpm": error_rpm,
 
-                # 包含前馈的实际输出 PWM
                 "pwm": pwm,
 
                 "kp": kp,
@@ -538,6 +609,7 @@ class MCUService:
             "sample_interval_ms": sample_interval_ms,
             "motors": motors
         }
+
 
     # =================================================
     # 9. 死区前馈快照解析
@@ -551,39 +623,112 @@ class MCUService:
         """
 
         if not isinstance(result, str):
-            raise TypeError(
-                "Invalid dead-zone snapshot."
-            )
+            raise TypeError("Invalid dead-zone snapshot.")
 
         parts = result.split(",")
 
         if len(parts) != 2:
-            raise ValueError(
-                "Invalid dead-zone snapshot length."
-            )
-
-        m1_pwm = self._validate_deadzone_pwm(
-            int(parts[0].strip()),
-            "m1_pwm"
-        )
-
-        m2_pwm = self._validate_deadzone_pwm(
-            int(parts[1].strip()),
-            "m2_pwm"
-        )
+            raise ValueError("Invalid dead-zone snapshot length.")
 
         return {
-            "m1_pwm": m1_pwm,
-            "m2_pwm": m2_pwm
+            "m1_pwm": self._validate_deadzone_pwm(
+                int(parts[0].strip()),
+                "m1_pwm"
+            ),
+            "m2_pwm": self._validate_deadzone_pwm(
+                int(parts[1].strip()),
+                "m2_pwm"
+            )
         }
 
+
     # =================================================
-    # 10. MCU 通信检测
+    # 10. 底盘状态解析
+    # =================================================
+
+    def _parse_chassis_snapshot(self, result):
+        """
+        @description : 解析 MCU 差速底盘状态
+        @param result : 16 字段 CSV 数据
+        @return : 底盘状态字典
+        """
+
+        if not isinstance(result, str):
+            raise TypeError("Invalid chassis snapshot.")
+
+        parts = result.split(",")
+
+        if len(parts) != 16:
+            raise ValueError("Invalid chassis snapshot length.")
+
+        mode = int(parts[0])
+
+        active = int(parts[1])
+
+        limited = int(parts[2])
+
+        waiting_for_stop = int(parts[3])
+
+        if mode not in MOTION_CONTROL_MODES:
+            raise ValueError("Invalid motion control mode.")
+
+        if any(
+            value not in (0, 1)
+            for value in (
+                active,
+                limited,
+                waiting_for_stop
+            )
+        ):
+            raise ValueError("Invalid chassis status flags.")
+
+        values = [
+            float(value.strip())
+            for value in parts[4:]
+        ]
+
+        if not all(
+            math.isfinite(value)
+            for value in values
+        ):
+            raise ValueError("Invalid chassis numeric value.")
+
+        snapshot = {
+            "control_mode": MOTION_CONTROL_MODES[mode],
+            "active": bool(active),
+            "limited": bool(limited),
+            "waiting_for_stop": bool(waiting_for_stop)
+        }
+
+        snapshot.update(
+            dict(zip(CHASSIS_STATE_FIELDS, values))
+        )
+
+        # 检查最终目标与斜坡目标轮速
+        for key in (
+            "target_right_mmps",
+            "target_left_mmps",
+            "ramped_right_mmps",
+            "ramped_left_mmps"
+        ):
+
+            self._validate_number(
+                snapshot[key],
+                -MAX_TARGET_MMPS - 0.001,
+                MAX_TARGET_MMPS + 0.001,
+                key
+            )
+
+        return snapshot
+
+
+    # =================================================
+    # 11. MCU 通信检测
     # =================================================
 
     def probe(self):
         """
-        @description : 检测 MCU 协议和遥测接口
+        @description : 检测 MCU 协议及底盘接口
         @return : MCU 当前状态
         """
 
@@ -610,36 +755,41 @@ class MCUService:
                     )
                 )
 
-            encoder, encoder_latency = self._call(
-                RPC_ENCODER_SNAPSHOT
+            total_latency = version_latency
+
+            interfaces = (
+                (
+                    RPC_ENCODER_SNAPSHOT,
+                    self._parse_encoder_snapshot
+                ),
+                (
+                    RPC_SPEED_SNAPSHOT,
+                    self._parse_speed_snapshot
+                ),
+                (
+                    RPC_DEADZONE_GET,
+                    self._parse_deadzone_snapshot
+                ),
+                (
+                    RPC_CHASSIS_GET_STATE,
+                    self._parse_chassis_snapshot
+                )
             )
 
-            self._parse_encoder_snapshot(encoder)
+            for method, parser in interfaces:
 
-            speed, speed_latency = self._call(
-                RPC_SPEED_SNAPSHOT
-            )
+                result, latency = self._call(method)
 
-            self._parse_speed_snapshot(speed)
+                parser(result)
 
-            deadzone, deadzone_latency = self._call(
-                RPC_DEADZONE_GET
-            )
-
-            self._parse_deadzone_snapshot(deadzone)
+                total_latency += latency
 
             return self._save_status(
                 self._create_status(
                     "connected",
-                    "MCU RPC V5 speed and feedforward interfaces ready.",
+                    "MCU RPC V6 chassis interfaces ready.",
                     rpc_version=version,
-                    latency_ms=round(
-                        version_latency
-                        + encoder_latency
-                        + speed_latency
-                        + deadzone_latency,
-                        3
-                    ),
+                    latency_ms=round(total_latency, 3),
                     reachable=True,
                     motion_ready=True
                 )
@@ -671,8 +821,9 @@ class MCUService:
                 )
             )
 
+
     # =================================================
-    # 11. 实时数据读取
+    # 12. 实时数据读取
     # =================================================
 
     def get_encoder_counts(self):
@@ -681,28 +832,11 @@ class MCUService:
         @return : 编码器快照
         """
 
-        self._require_ready()
+        return self._read_snapshot(
+            RPC_ENCODER_SNAPSHOT,
+            self._parse_encoder_snapshot
+        )
 
-        try:
-
-            result, latency_ms = self._call(
-                RPC_ENCODER_SNAPSHOT
-            )
-
-            snapshot = self._parse_encoder_snapshot(result)
-
-            snapshot["latency_ms"] = latency_ms
-
-            return snapshot
-
-        except Exception as error:
-
-            self._mark_rpc_error(
-                f"Encoder telemetry failed: {error}",
-                reachable=not isinstance(error, TimeoutError)
-            )
-
-            raise
 
     def get_speed_snapshot(self):
         """
@@ -710,31 +844,26 @@ class MCUService:
         @return : PID 快照
         """
 
-        self._require_ready()
+        return self._read_snapshot(
+            RPC_SPEED_SNAPSHOT,
+            self._parse_speed_snapshot
+        )
 
-        try:
 
-            result, latency_ms = self._call(
-                RPC_SPEED_SNAPSHOT
-            )
+    def get_chassis_state(self):
+        """
+        @description : 获取底盘实时运动状态
+        @return : 底盘状态快照
+        """
 
-            snapshot = self._parse_speed_snapshot(result)
+        return self._read_snapshot(
+            RPC_CHASSIS_GET_STATE,
+            self._parse_chassis_snapshot
+        )
 
-            snapshot["latency_ms"] = latency_ms
-
-            return snapshot
-
-        except Exception as error:
-
-            self._mark_rpc_error(
-                f"PID telemetry failed: {error}",
-                reachable=not isinstance(error, TimeoutError)
-            )
-
-            raise
 
     # =================================================
-    # 12. 驱动器控制
+    # 13. 驱动器控制
     # =================================================
 
     def enable_driver(self):
@@ -744,6 +873,7 @@ class MCUService:
         """
 
         return self._call_motor(RPC_MOTOR_ENABLE)
+
 
     def disable_driver(self):
         """
@@ -756,6 +886,7 @@ class MCUService:
             require_ready=False
         )
 
+
     def keepalive(self):
         """
         @description : 更新 MCU 控制心跳
@@ -764,8 +895,9 @@ class MCUService:
 
         return self._call_motor(RPC_KEEPALIVE)
 
+
     # =================================================
-    # 13. 开环 PWM 控制
+    # 14. 开环 PWM 控制
     # =================================================
 
     def set_motor_pwm(self, motor_id, pwm):
@@ -790,8 +922,9 @@ class MCUService:
             pwm
         )
 
+
     # =================================================
-    # 14. 速度闭环控制
+    # 15. 速度闭环控制
     # =================================================
 
     def set_speed_target_mmps(
@@ -821,6 +954,7 @@ class MCUService:
             target_mmps
         )
 
+
     def set_speed_target(
         self,
         motor_id,
@@ -847,6 +981,7 @@ class MCUService:
             motor,
             target_rpm
         )
+
 
     def set_speed_pid(
         self,
@@ -880,8 +1015,9 @@ class MCUService:
             kd
         )
 
+
     # =================================================
-    # 15. 死区前馈参数
+    # 16. 死区前馈参数
     # =================================================
 
     def get_deadzone_feedforward(self):
@@ -890,30 +1026,11 @@ class MCUService:
         @return : 双轮前馈参数及 RPC 延迟
         """
 
-        self._require_ready()
+        return self._read_snapshot(
+            RPC_DEADZONE_GET,
+            self._parse_deadzone_snapshot
+        )
 
-        try:
-
-            result, latency_ms = self._call(
-                RPC_DEADZONE_GET
-            )
-
-            snapshot = self._parse_deadzone_snapshot(
-                result
-            )
-
-            snapshot["latency_ms"] = latency_ms
-
-            return snapshot
-
-        except Exception as error:
-
-            self._mark_rpc_error(
-                f"Feedforward read failed: {error}",
-                reachable=not isinstance(error, TimeoutError)
-            )
-
-            raise
 
     def set_deadzone_feedforward(
         self,
@@ -943,16 +1060,13 @@ class MCUService:
             m2_pwm
         )
 
-        # 重新读取 MCU，确认参数实际生效
         snapshot = self.get_deadzone_feedforward()
 
         if (
             snapshot["m1_pwm"] != m1_pwm
             or snapshot["m2_pwm"] != m2_pwm
         ):
-            raise RuntimeError(
-                "Feedforward readback mismatch."
-            )
+            raise RuntimeError("Feedforward readback mismatch.")
 
         return {
             **snapshot,
@@ -964,8 +1078,68 @@ class MCUService:
             )
         }
 
+
     # =================================================
-    # 16. 电机停止
+    # 17. 差速底盘控制
+    # =================================================
+
+    def set_chassis_velocity(
+        self,
+        linear_mmps,
+        angular_radps
+    ):
+        """
+        @description : 设置差速底盘目标运动速度
+        @param linear_mmps : 线速度，单位 mm/s
+        @param angular_radps : 角速度，单位 rad/s
+        @return : 执行结果
+        """
+
+        linear_mmps = self._validate_number(
+            linear_mmps,
+            -MAX_CHASSIS_LINEAR_MMPS,
+            MAX_CHASSIS_LINEAR_MMPS,
+            "linear_mmps"
+        )
+
+        angular_radps = self._validate_number(
+            angular_radps,
+            -MAX_CHASSIS_ANGULAR_RADPS,
+            MAX_CHASSIS_ANGULAR_RADPS,
+            "angular_radps"
+        )
+
+        if linear_mmps == 0 and angular_radps == 0:
+
+            return self.stop_chassis()
+
+        result = self._call_motor(
+            RPC_CHASSIS_SET_VELOCITY,
+            linear_mmps,
+            angular_radps
+        )
+
+        return {
+            **result,
+            "linear_mmps": linear_mmps,
+            "angular_radps": angular_radps
+        }
+
+
+    def stop_chassis(self):
+        """
+        @description : 停止底盘全部运动
+        @return : 执行结果
+        """
+
+        return self._call_motor(
+            RPC_CHASSIS_STOP,
+            require_ready=False
+        )
+
+
+    # =================================================
+    # 18. 电机停止
     # =================================================
 
     def stop_motor(self, motor_id):
@@ -980,6 +1154,7 @@ class MCUService:
             self._get_motor_index(motor_id),
             require_ready=False
         )
+
 
     def stop_all_motors(self):
         """

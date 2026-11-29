@@ -392,11 +392,11 @@
    "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
    "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
    "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/singletons.cpp",
+   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp",
    "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/singletons.cpp.o"
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/tcp/tcp_client.cpp.o"
   ],
-  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/singletons.cpp"
+  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp"
  },
  {
   "directory": "/",
@@ -449,11 +449,11 @@
    "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
    "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
    "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp",
+   "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/singletons.cpp",
    "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/tcp/tcp_client.cpp.o"
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/libraries/Arduino_RouterBridge/singletons.cpp.o"
   ],
-  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/tcp/tcp_client.cpp"
+  "file": "/home/arduino/.arduino15/internal/Arduino_RouterBridge_0.4.4_5c166a9aa15aeb64/Arduino_RouterBridge/src/singletons.cpp"
  },
  {
   "directory": "/",
@@ -1040,11 +1040,11 @@
    "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
    "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
    "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/IPAddress.cpp",
+   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/PluggableUSB.cpp",
    "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/IPAddress.cpp.o"
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/PluggableUSB.cpp.o"
   ],
-  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/IPAddress.cpp"
+  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/PluggableUSB.cpp"
  },
  {
   "directory": "/",
@@ -1091,11 +1091,11 @@
    "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
    "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
    "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/PluggableUSB.cpp",
+   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/IPAddress.cpp",
    "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/PluggableUSB.cpp.o"
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/IPAddress.cpp.o"
   ],
-  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/PluggableUSB.cpp"
+  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/IPAddress.cpp"
  },
  {
   "directory": "/",
@@ -1244,11 +1244,11 @@
    "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
    "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
    "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/String.cpp",
+   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/itoa.cpp",
    "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/String.cpp.o"
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/itoa.cpp.o"
   ],
-  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/String.cpp"
+  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/itoa.cpp"
  },
  {
   "directory": "/",
@@ -1295,11 +1295,11 @@
    "-I/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/deprecated-avr-comp",
    "-iprefix/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx",
    "@/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/variants/arduino_uno_q_stm32u585xx/includes.txt",
-   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/itoa.cpp",
+   "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/String.cpp",
    "-o",
-   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/itoa.cpp.o"
+   "/home/arduino/ArduinoApps/pid_test/.cache/sketch/core/api/String.cpp.o"
   ],
-  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/itoa.cpp"
+  "file": "/home/arduino/.arduino15/packages/arduino/hardware/zephyr/1.1.0/cores/arduino/api/String.cpp"
  },
  {
   "directory": "/",
