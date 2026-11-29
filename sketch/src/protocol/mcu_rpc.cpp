@@ -55,6 +55,9 @@ constexpr char RPC_SPEED_SET_TARGET[] =
 constexpr char RPC_SPEED_SET_TARGET_MMPS[] =
     "motor_pid_lab_set_speed_target_mmps";
 
+constexpr char RPC_SPEED_SET_TARGETS_MMPS[] =
+    "motor_pid_lab_set_speed_targets_mmps";
+
 constexpr char RPC_SPEED_SET_PID[] =
     "motor_pid_lab_set_speed_pid";
 
@@ -572,6 +575,130 @@ static uint8_t rpcSetSpeedTargetMMPS(
 }
 
 
+
+/*
+ * @description : 同步设置双轮目标线速度
+ * @param m1TargetMmps : M1 右轮目标速度
+ * @param m2TargetMmps : M2 左轮目标速度
+ * @return : 1 表示成功，0 表示失败
+ */
+static uint8_t rpcSetSpeedTargetsMMPS(
+    float m1TargetMmps,
+    float m2TargetMmps
+)
+{
+    // -------------------------------------
+    // 1. 检查目标速度
+    // -------------------------------------
+
+    if (
+        !isfinite(m1TargetMmps) ||
+        !isfinite(m2TargetMmps) ||
+
+        fabsf(m1TargetMmps) < 0.001f ||
+        fabsf(m2TargetMmps) < 0.001f ||
+
+        fabsf(m1TargetMmps) >
+            SPEED_PID_MAX_TARGET_MMPS ||
+
+        fabsf(m2TargetMmps) >
+            SPEED_PID_MAX_TARGET_MMPS ||
+
+        m1TargetMmps * m2TargetMmps < 0.0f
+    )
+    {
+        return 0;
+    }
+
+    // -------------------------------------
+    // 2. 检查运动控制权限
+    // -------------------------------------
+
+    if (!individualMotionAllowed())
+    {
+        return 0;
+    }
+
+    // -------------------------------------
+    // 3. 确认双轮均已停止
+    // -------------------------------------
+
+    MotorSpeedState m1 = {};
+
+    MotorSpeedState m2 = {};
+
+    if (
+        !appSpeedPidGetState(0, m1) ||
+        !appSpeedPidGetState(1, m2)
+    )
+    {
+        emergencyStop();
+
+        return 0;
+    }
+
+    constexpr float STOP_SPEED_MMPS = 15.0f;
+
+    if (
+        m1.mode != SpeedControlMode::STOP ||
+        m2.mode != SpeedControlMode::STOP ||
+
+        m1.pwm != 0 ||
+        m2.pwm != 0 ||
+
+        !isfinite(m1.actualMmps) ||
+        !isfinite(m2.actualMmps) ||
+
+        fabsf(m1.actualMmps) > STOP_SPEED_MMPS ||
+        fabsf(m2.actualMmps) > STOP_SPEED_MMPS
+    )
+    {
+        return 0;
+    }
+
+    // -------------------------------------
+    // 4. 在同一次 RPC 回调中下发目标
+    // -------------------------------------
+
+    const bool m1Accepted =
+        appSpeedPidSetTargetMMPS(
+            0,
+            m1TargetMmps
+        );
+
+    if (!m1Accepted)
+    {
+        emergencyStop();
+
+        return 0;
+    }
+
+    const bool m2Accepted =
+        appSpeedPidSetTargetMMPS(
+            1,
+            m2TargetMmps
+        );
+
+    if (
+        !m2Accepted ||
+        !bspMotorIsEnabled() ||
+        bspMotorFaultActive()
+    )
+    {
+        // 禁止出现只有一侧电机启动的情况
+        emergencyStop();
+
+        return 0;
+    }
+
+    // 使用轮速内环，不进入底盘航向模式
+    controlMode =
+        MotionControlMode::INDIVIDUAL;
+
+    return 1;
+}
+
+
 /*
  * @description : 设置目标转速，兼容 RPM 接口
  * @param motor : 电机编号
@@ -1062,6 +1189,11 @@ bool mcuRpcInit()
     registered &= Bridge.provide_safe(
         RPC_SPEED_SET_TARGET_MMPS,
         rpcSetSpeedTargetMMPS
+    );
+
+    registered &= Bridge.provide_safe(
+        RPC_SPEED_SET_TARGETS_MMPS,
+        rpcSetSpeedTargetsMMPS
     );
 
     registered &= Bridge.provide_safe(

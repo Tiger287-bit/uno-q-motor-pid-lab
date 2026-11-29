@@ -154,13 +154,13 @@ export const PID_CONFIG = Object.freeze({
     minTargetRPM: -120,
     maxTargetRPM: 120,
 
-    defaultTargetRPM: 350 * 60 / (Math.PI * 65),
-    defaultTargetMMPS: 350,
+    defaultTargetRPM: 150 * 60 / (Math.PI * 65),
+    defaultTargetMMPS: 150,
 
-    accelerationMMPS2: 300,
-    feedforwardRampMMPS: 300,
+    accelerationMMPS2: 200,
+    feedforwardRampMMPS: 50,
 
-    outputLimit: 160,
+    outputLimit: 230,
 
     defaultKp: 0.5,
     defaultKi: 0.6,
@@ -182,11 +182,11 @@ export const PID_CONFIG = Object.freeze({
 
 export const FEEDFORWARD_CONFIG = Object.freeze({
 
-    M1: 45,
-    M2: 45,
+    M1: 125,
+    M2: 125,
 
     min: 0,
-    max: 100,
+    max: 200,
     step: 1
 
 });
@@ -202,7 +202,7 @@ export const CHASSIS_CONFIG = Object.freeze({
 
         min: 100,
         max: 400,
-        default: 350,
+        default: 200,
         step: 10
 
     }),

@@ -24,7 +24,7 @@ from services.imu_snapshot import (
 # 1. RPC 协议配置
 # =====================================================
 
-MCU_RPC_VERSION = 8
+MCU_RPC_VERSION = 9
 
 RPC_TIMEOUT = 1.0
 
@@ -46,6 +46,10 @@ RPC_SPEED_SET_TARGET = "motor_pid_lab_set_speed_target"
 
 RPC_SPEED_SET_TARGET_MMPS = (
     "motor_pid_lab_set_speed_target_mmps"
+)
+
+RPC_SPEED_SET_TARGETS_MMPS = (
+    "motor_pid_lab_set_speed_targets_mmps"
 )
 
 RPC_SPEED_SET_PID = "motor_pid_lab_set_speed_pid"
@@ -92,7 +96,7 @@ MOTOR_INDEX = {
 
 MOTOR_PWM_MAX = 255
 
-MOTOR_DEADZONE_MAX_PWM = 100
+MOTOR_DEADZONE_MAX_PWM = 200
 
 WHEEL_DIAMETER_MM = 65.0
 
@@ -823,7 +827,7 @@ class MCUService:
             return self._save_status(
                 self._create_status(
                     "connected",
-                    "MCU RPC V8 chassis and heading PID ready.",
+                    "MCU RPC V9 dual-wheel PID and heading ready.",
                     rpc_version=version,
                     latency_ms=round(total_latency, 3),
                     reachable=True,
@@ -989,6 +993,58 @@ class MCUService:
             motor,
             target_mmps
         )
+
+
+
+    def set_speed_targets_mmps(
+        self,
+        m1_target_mmps,
+        m2_target_mmps
+    ):
+        """
+        @description : 同步设置双轮目标线速度
+        @param m1_target_mmps : M1 右轮目标速度
+        @param m2_target_mmps : M2 左轮目标速度
+        @return : 双轮控制结果
+        """
+
+        m1 = self._validate_number(
+            m1_target_mmps,
+            -MAX_TARGET_MMPS,
+            MAX_TARGET_MMPS,
+            "m1_target_mmps"
+        )
+
+        m2 = self._validate_number(
+            m2_target_mmps,
+            -MAX_TARGET_MMPS,
+            MAX_TARGET_MMPS,
+            "m2_target_mmps"
+        )
+
+        if abs(m1) < 0.001 or abs(m2) < 0.001:
+
+            raise ValueError(
+                "Both wheel targets must be non-zero."
+            )
+
+        if m1 * m2 < 0:
+
+            raise ValueError(
+                "Both wheels must use the same direction."
+            )
+
+        result = self._call_motor(
+            RPC_SPEED_SET_TARGETS_MMPS,
+            m1,
+            m2
+        )
+
+        return {
+            **result,
+            "m1_target_mmps": m1,
+            "m2_target_mmps": m2
+        }
 
 
     def set_speed_target(

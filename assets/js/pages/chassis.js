@@ -109,6 +109,9 @@ const pageState = {
     // 请求跟踪
     enableRequest: null,
     headingGainRequest: null,
+
+    // 航向闭环实验状态
+    headingTest: null,
     motionRequest: null,
     stopRequest: null,
     disableRequest: null,
@@ -387,6 +390,108 @@ function createPage() {
 
 
 
+
+                <!-- 航向闭环实验 -->
+
+                <section
+                    class="chassis-panel"
+                    data-heading-only
+                    hidden>
+
+                    <div class="chassis-section-heading">
+
+                        <h3>航向闭环实验</h3>
+
+                        <span id="heading-test-status">
+                            等待启动
+                        </span>
+
+                    </div>
+
+                    <div class="chassis-metric-grid">
+
+                        <label>
+
+                            目标线速度（mm/s）
+
+                            <input
+                                type="number"
+                                id="heading-test-speed"
+                                min="100"
+                                max="200"
+                                step="10"
+                                value="150">
+
+                        </label>
+
+                        <label>
+
+                            测试时长（s）
+
+                            <input
+                                type="number"
+                                id="heading-test-duration"
+                                min="1"
+                                max="10"
+                                step="1"
+                                value="5">
+
+                        </label>
+
+                        ${metric(
+                            "heading-test-remaining",
+                            "剩余时间",
+                            "s"
+                        )}
+
+                    </div>
+
+                    <div
+                        class="chassis-actions"
+                        style="margin-top: 16px">
+
+                        <button
+                            type="button"
+                            class="motor-control-button is-primary"
+                            data-chassis-action="heading-start">
+
+                            启动闭环
+
+                        </button>
+
+                        <button
+                            type="button"
+                            class="motor-control-button"
+                            data-chassis-action="heading-stop">
+
+                            停止测试
+
+                        </button>
+
+                        <button
+                            type="button"
+                            class="motor-control-button is-danger"
+                            data-chassis-action="heading-disable">
+
+                            关闭驱动器 / 急停
+
+                        </button>
+
+                    </div>
+
+                    <p class="chassis-safety-note">
+
+                        请先完成 IMU 校准、设置 PID 参数，
+                        然后使能底盘并启动闭环。
+                        启动时自动捕获当前航向。
+                        测试结束后自动停止双轮。
+                        SPACE 键可执行紧急停止。
+
+                    </p>
+
+                </section>
+
+
                 <!-- IMU 航向反馈 -->
 
                 <section class="chassis-panel">
@@ -492,15 +597,9 @@ function createPage() {
 
                     </div>
 
-                    <label>
-
-                        <input
-                            id="heading-hold-enabled"
-                            type="checkbox">
-
-                        启用直行航向保持
-
-                    </label>
+                    <p class="chassis-safety-note">
+                        启动航向实验时自动启用航向外环。
+                    </p>
 
                     <div class="chassis-metric-grid">
 
@@ -613,10 +712,8 @@ function createPage() {
 
                     <p class="chassis-safety-note">
 
-                        请在驱动器关闭时选择航向保持模式。
-                        直行保持速度上限为 200 mm/s，
-                        低于 50 mm/s 时不启用外环。
-                        手动转向优先。
+                        航向实验采用固定直行速度。
+                        驱动器关闭时才允许修改 PID 参数。
                         航向反馈失效时自动关闭驱动器。
 
                     </p>
@@ -626,7 +723,9 @@ function createPage() {
 
                 <!-- 遥控操作区 -->
 
-                <section class="chassis-control-grid">
+                <section
+                    class="chassis-control-grid"
+                    data-remote-only>
 
                     <article class="chassis-panel">
 
@@ -779,7 +878,9 @@ function createPage() {
 
                 <!-- 速度参数配置 -->
 
-                <section class="chassis-panel">
+                <section
+                    class="chassis-panel"
+                    data-remote-only>
 
                     <div class="chassis-section-heading">
 
@@ -954,10 +1055,7 @@ function isHeadingRoute() {
  */
 function headingRequested() {
 
-    return (
-        isHeadingRoute() &&
-        query("#heading-hold-enabled").checked
-    );
+    return isHeadingRoute();
 
 }
 
@@ -1014,6 +1112,15 @@ function mountMotionLayout(route) {
 
     }
 
+    // 航向实验页面不显示普通遥控组件
+    pageState.root
+        .querySelectorAll("[data-remote-only]")
+        .forEach(element => {
+
+            element.hidden = headingMode;
+
+        });
+
     // 仅在航向调试页面显示航向模块
     pageState.root
         .querySelectorAll("[data-heading-only]")
@@ -1023,8 +1130,8 @@ function mountMotionLayout(route) {
 
         });
 
-    // 切换页面后必须重新选择航向模式
-    query("#heading-hold-enabled").checked = false;
+    // 切换页面后必须重新启动实验
+    pageState.headingTest = null;
 
     const slider = query("#chassis-linear-range");
 
@@ -1154,6 +1261,19 @@ export function isChassisHeartbeatAllowed() {
  */
 function getInputVelocity() {
 
+    if (isHeadingRoute()) {
+
+        return {
+
+            linear_mmps:
+                pageState.headingTest?.speed ?? 0,
+
+            angular_radps: 0
+
+        };
+
+    }
+
     let x = pageState.joystickX;
 
     let y = pageState.joystickY;
@@ -1221,6 +1341,9 @@ function isZeroInput() {
  * @description : 清除摇杆及键盘输入
  */
 function clearInput() {
+
+    // 所有停止路径同时清除实验输入
+    pageState.headingTest = null;
 
     const pointerId = pageState.pointerId;
 
@@ -1371,8 +1494,6 @@ function emergencyStop(reason, force = false) {
         pageState.stopping;
 
     clearInput();
-
-    query("#heading-hold-enabled").checked = false;
 
     pageState.headingGainRequest = null;
 
@@ -1833,6 +1954,41 @@ function handleTelemetry(event) {
 
     pageState.lastTelemetryAt = performance.now();
 
+    if (
+        isHeadingRoute() &&
+        pageState.headingTest
+    ) {
+
+        const test = pageState.headingTest;
+
+        if (data.chassis.imu?.valid !== true) {
+
+            emergencyStop(
+                "IMU 反馈异常，航向实验终止。",
+                true
+            );
+
+            return;
+
+        }
+
+        if (data.chassis.heading?.active === true) {
+
+            test.seenActive = true;
+
+        } else if (test.seenActive) {
+
+            emergencyStop(
+                "航向闭环意外退出，实验终止。",
+                true
+            );
+
+            return;
+
+        }
+
+    }
+
     if (isHeadingRoute() && isVisible()) {
 
         recordHeadingSample(data.chassis);
@@ -1860,7 +2016,9 @@ function handleTelemetry(event) {
                 pageState.driverConfirmed = true;
 
                 feedback(
-                    "底盘已就绪，可以开始遥控。",
+                    isHeadingRoute()
+                        ? "底盘已就绪，可以启动航向实验。"
+                        : "底盘已就绪，可以开始遥控。",
                     "success"
                 );
 
@@ -2013,6 +2171,32 @@ function controlLoop() {
 
     }
 
+    if (isHeadingRoute() && pageState.headingTest) {
+
+        if (
+            pageState.telemetry?.chassis?.imu?.valid
+                !== true
+        ) {
+
+            emergencyStop(
+                "航向数据失效，实验终止。",
+                true
+            );
+
+            return;
+
+        }
+
+        if (now >= pageState.headingTest.endsAt) {
+
+            requestStop(true);
+
+            return;
+
+        }
+
+    }
+
     if (pageState.stopping) {
 
         render();
@@ -2139,6 +2323,10 @@ function updateJoystick(event) {
  * @param event : PointerEvent
  */
 function handlePointerDown(event) {
+
+    if (isHeadingRoute()) {
+        return;
+    }
 
     if (
 
@@ -2287,6 +2475,10 @@ function handleKeyDown(event) {
 
         return;
 
+    }
+
+    if (isHeadingRoute()) {
+        return;
     }
 
     if (isEditable(event.target)) {
@@ -2579,7 +2771,7 @@ function renderHeadingFeedback(heading, imu) {
 
     const active = data.active === true;
 
-    const hold = query("#heading-hold-enabled");
+
 
     if (
         pageState.headingGainRequest &&
@@ -2598,7 +2790,7 @@ function renderHeadingFeedback(heading, imu) {
 
     const configurable = canConfigureHeading();
 
-    hold.disabled = !configurable;
+
 
     const labels = [
         "#heading-kp",
@@ -2619,9 +2811,9 @@ function renderHeadingFeedback(heading, imu) {
             ? "航向反馈异常"
             : active
                 ? "航向保持中"
-                : hold.checked
-                    ? "等待有效直行指令"
-                    : "未启用";
+                : pageState.headingTest
+                    ? "等待闭环启动"
+                    : "等待实验启动";
 
     query("#heading-target").textContent =
         format(data.target_yaw_deg, 3);
@@ -2647,6 +2839,163 @@ function renderHeadingFeedback(heading, imu) {
               `Ki=${data.ki.toFixed(3)}, ` +
               `Kd=${data.kd.toFixed(3)}`
             : "--";
+
+}
+
+
+
+/*
+ * @description : 检查是否满足航向实验启动条件
+ * @return : true 表示允许启动实验
+ */
+function canStartHeadingTest() {
+
+    const data = pageState.telemetry;
+
+    return (
+        isHeadingRoute() &&
+        canMove() &&
+        data?.chassis?.imu?.valid === true &&
+        data?.chassis?.heading?.active === false &&
+        data.chassis.active === false &&
+        data.chassis.control_mode === "none" &&
+        Number.isFinite(data.chassis.actual_right_mmps) &&
+        Number.isFinite(data.chassis.actual_left_mmps) &&
+        Math.abs(data.chassis.actual_right_mmps) <= 15 &&
+        Math.abs(data.chassis.actual_left_mmps) <= 15 &&
+        !pageState.headingTest &&
+        !pageState.motionRequest &&
+        !pageState.hadMotion
+    );
+
+}
+
+
+/*
+ * @description : 启动固定速度航向保持实验
+ */
+function startHeadingTest() {
+
+    if (!canStartHeadingTest()) {
+
+        feedback(
+            "请确认驱动器已使能、双轮已停止且 IMU 数据有效。",
+            "warning"
+        );
+
+        return;
+
+    }
+
+    const speed =
+        query("#heading-test-speed").valueAsNumber;
+
+    const duration =
+        query("#heading-test-duration").valueAsNumber;
+
+    if (
+        !Number.isFinite(speed) ||
+        speed < 100 ||
+        speed > 200 ||
+        !Number.isFinite(duration) ||
+        duration < 1 ||
+        duration > 10
+    ) {
+
+        feedback(
+            "目标速度须为 100～200 mm/s，测试时长须为 1～10 秒。",
+            "error"
+        );
+
+        return;
+
+    }
+
+    clearInput();
+
+    const now = performance.now();
+
+    pageState.headingTest = {
+
+        speed,
+
+        startedAt: now,
+
+        endsAt: now + duration * 1000,
+
+        seenActive: false
+
+    };
+
+    // 允许立即发送第一次速度指令
+    pageState.lastSentAt = -Infinity;
+
+    feedback(
+        `启动航向闭环实验：${speed} mm/s，${duration} 秒。`,
+        "pending"
+    );
+
+    controlLoop();
+
+}
+
+
+/*
+ * @description : 渲染航向实验操作状态
+ */
+function renderHeadingTest() {
+
+    if (!isHeadingRoute()) {
+        return;
+    }
+
+    const test = pageState.headingTest;
+
+    const running = test !== null;
+
+    const busy =
+        running ||
+        pageState.stopping ||
+        Boolean(pageState.motionRequest) ||
+        pageState.hadMotion;
+
+    const remaining = running
+
+        ? Math.max(
+            0,
+            (test.endsAt - performance.now()) / 1000
+        )
+
+        : 0;
+
+    query("#heading-test-remaining").textContent =
+        remaining.toFixed(1);
+
+    query("#heading-test-status").textContent =
+
+        pageState.stopping
+            ? "正在停止"
+            : running
+                ? "实验运行中"
+                : canStartHeadingTest()
+                    ? "可以启动"
+                    : "等待底盘就绪";
+
+    query("#heading-test-speed").disabled = busy;
+
+    query("#heading-test-duration").disabled = busy;
+
+    query(
+        '[data-chassis-action="heading-start"]'
+    ).disabled = !canStartHeadingTest();
+
+    query(
+        '[data-chassis-action="heading-stop"]'
+    ).disabled = !running || !isSocketConnected();
+
+    query(
+        '[data-chassis-action="heading-disable"]'
+    ).disabled = !isSocketConnected();
 
 }
 
@@ -2741,6 +3090,8 @@ function render() {
             pageState.root,
             ready ? chassis : null
         );
+
+        renderHeadingTest();
 
     }
 
@@ -2901,6 +3252,27 @@ function handleClick(event) {
 
     switch (button.dataset.chassisAction) {
 
+        case "heading-start":
+
+            startHeadingTest();
+
+            break;
+
+        case "heading-stop":
+
+            requestStop(true);
+
+            break;
+
+        case "heading-disable":
+
+            emergencyStop(
+                "手动关闭驱动器。",
+                true
+            );
+
+            break;
+
         case "heading-gains":
 
             applyHeadingGains();
@@ -2939,13 +3311,7 @@ function handleClick(event) {
  */
 function handleInput(event) {
 
-    if (event.target.id === "heading-hold-enabled") {
 
-        render();
-
-        return;
-
-    }
 
     if (
         pageState.hadMotion ||

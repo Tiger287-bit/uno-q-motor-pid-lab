@@ -802,6 +802,39 @@ def handle_motor_command(sid, message):
                     }
                 )
 
+            if command == "pid.set_targets_mmps":
+
+                require_controller(sid)
+
+                try:
+
+                    result = mcu_service.set_speed_targets_mmps(
+                        payload.get("m1_target_mmps"),
+                        payload.get("m2_target_mmps")
+                    )
+
+                except Exception:
+
+                    # RPC 超时或双轮启动失败时
+                    # 尝试关闭驱动器并释放控制权
+                    try:
+
+                        disable_and_release()
+
+                    except Exception:
+
+                        logger.exception(
+                            "Dual-wheel safety stop failed."
+                        )
+
+                    raise
+
+                return create_command_ack(
+                    command,
+                    True,
+                    result
+                )
+
             if command == "pid.set_target":
 
                 raise ValueError(

@@ -731,6 +731,15 @@ function createPage() {
                         </button>
 
                         <button
+                            class="motor-control-button is-primary"
+                            data-action="start-both"
+                            disabled>
+
+                            双轮同步启动
+
+                        </button>
+
+                        <button
                             class="motor-control-button"
                             data-action="stop-all">
 
@@ -1026,6 +1035,104 @@ function readNumber(selector, min, max) {
  * @param id    : 电机编号
  * @return      : 请求 ID
  */
+
+/*
+ * @description : 检查双轮是否允许同步启动
+ * @return : true 表示允许启动
+ */
+function canStartBoth() {
+
+    const data = pageState.telemetry;
+
+    return (
+        isVisible() &&
+        isReady() &&
+
+        data?.driver_enabled === true &&
+        data?.driver_fault === false &&
+
+        data?.chassis?.waiting_for_stop === false &&
+
+        data.control_mode !== "chassis" &&
+
+        pageState.pending.size === 0 &&
+
+        MOTOR_IDS.every(id => {
+
+            const motor = data.motors[id];
+
+            return (
+                motor.mode === "stop" &&
+                motor.pwm === 0 &&
+                Number.isFinite(motor.actual_mmps) &&
+                Math.abs(motor.actual_mmps) <= 15
+            );
+
+        })
+    );
+
+}
+
+
+/*
+ * @description : 使用现有目标速度输入同步启动双轮
+ * @return : RPC 请求 ID
+ */
+function setBothTargets() {
+
+    if (!canStartBoth()) {
+
+        throw new Error(
+            "请先使能驱动器并确认双轮完全停止。"
+        );
+
+    }
+
+    const m1Target = readNumber(
+        "#M1-target",
+        -MAX_SPEED_MMPS,
+        MAX_SPEED_MMPS
+    );
+
+    const m2Target = readNumber(
+        "#M2-target",
+        -MAX_SPEED_MMPS,
+        MAX_SPEED_MMPS
+    );
+
+    if (
+        Math.abs(m1Target) < 0.001 ||
+        Math.abs(m2Target) < 0.001
+    ) {
+
+        throw new RangeError(
+            "双轮目标速度均不能为零。"
+        );
+
+    }
+
+    if (m1Target * m2Target < 0) {
+
+        throw new RangeError(
+            "落地双轮测试要求两个电机方向一致。"
+        );
+
+    }
+
+    return sendMCUCommand(
+
+        "pid.set_targets_mmps",
+
+        {
+            m1_target_mmps: m1Target,
+            m2_target_mmps: m2Target
+        }
+
+    );
+
+}
+
+
 function setTargetSpeed(id) {
 
     const targetMmps = readNumber(
@@ -1245,7 +1352,7 @@ function applyFeedforward() {
 
         throw new RangeError(
 
-            "死区前馈必须为 0～100 的整数 PWM。"
+            `死区前馈必须为 ${FEEDFORWARD_CONFIG.min}～${FEEDFORWARD_CONFIG.max} 的整数 PWM。`
 
         );
 
@@ -1339,7 +1446,8 @@ function synchronizeFeedforward(result) {
  */
 function execute(
     action,
-    feedforwardCommand = false
+    feedforwardCommand = false,
+    dualStartCommand = false
 ) {
 
     if (
@@ -1368,6 +1476,32 @@ function execute(
 
             pageState.pending.delete(id);
 
+            if (dualStartCommand) {
+
+                try {
+
+                    disableDriver();
+
+                } catch (error) {
+
+                    console.error(
+                        "Dual-wheel safety stop failed:",
+                        error
+                    );
+
+                }
+
+                feedback(
+                    "双轮启动确认超时，已尝试关闭驱动器，请检查实际状态。",
+                    "error"
+                );
+
+                render();
+
+                return;
+
+            }
+
             if (
 
                 pageState.feedforward.requestId === id
@@ -1390,7 +1524,10 @@ function execute(
 
             render();
 
-        }, PID_CONFIG.commandTimeout);
+        }, dualStartCommand
+            ? 1500
+            : PID_CONFIG.commandTimeout
+        );
 
         pageState.pending.set(id, timer);
 
@@ -1518,6 +1655,8 @@ function handleAck(message) {
 
         "pid.set_target_mmps": "目标速度设置成功",
 
+        "pid.set_targets_mmps": "双轮同步启动指令已确认",
+
         "pid.set_gains": "PID 参数设置成功",
 
         "pid.get_deadzone_feedforward":
@@ -1621,7 +1760,7 @@ function handleTelemetry(event) {
 
         feedback(
 
-            "速度遥测格式异常，请检查 MCU RPC V5。",
+            "速度遥测格式异常，请检查 MCU RPC V9。",
 
             "error"
 
@@ -2413,13 +2552,19 @@ function render() {
 
         pageState.feedforward.requestId !== null;
 
+    query('[data-action="start-both"]').disabled =
+        !canStartBoth();
+
     pageState.root.querySelectorAll(
 
         '[data-action="set-target"]'
 
     ).forEach(button => {
 
-        button.disabled = !enabled || fault;
+        button.disabled =
+            !enabled ||
+            fault ||
+            pageState.pending.size > 0;
 
     });
 
@@ -2508,6 +2653,18 @@ function handleClick(event) {
         case "disable":
 
             execute(disableDriver);
+
+            break;
+
+        case "start-both":
+
+            execute(
+                setBothTargets,
+                false,
+                true
+            );
+
+            render();
 
             break;
 

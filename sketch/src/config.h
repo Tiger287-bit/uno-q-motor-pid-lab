@@ -84,14 +84,14 @@
 // 6. 电机死区前馈
 // =====================================================
 
-// M1 右轮实测启动死区
-#define MOTOR1_DEADZONE_PWM     45
+// M1 右轮落地启动前馈
+#define MOTOR1_DEADZONE_PWM     125
 
-// M2 左轮实测启动死区
-#define MOTOR2_DEADZONE_PWM     45
+// M2 左轮落地启动前馈
+#define MOTOR2_DEADZONE_PWM     125
 
 // 前馈参数允许调整的最大值
-#define MOTOR_DEADZONE_MAX_PWM  100
+#define MOTOR_DEADZONE_MAX_PWM  200
 
 // =====================================================
 // 7. 电机方向
@@ -124,13 +124,13 @@
     (SPEED_PID_MAX_TARGET_RPM * RPM_TO_MMPS)
 
 // 默认 PID 调试目标速度，单位 mm/s
-#define SPEED_PID_DEFAULT_TARGET_MMPS  300.0f
+#define SPEED_PID_DEFAULT_TARGET_MMPS  150.0f
 
 // 目标速度变化率限制，单位 mm/s²
-#define SPEED_PID_ACCELERATION_MMPS2   300.0f
+#define SPEED_PID_ACCELERATION_MMPS2   200.0f
 
 // 死区前馈完整投入时的斜坡速度，单位 mm/s
-#define SPEED_PID_FEEDFORWARD_RAMP_MMPS 300.0f
+#define SPEED_PID_FEEDFORWARD_RAMP_MMPS 50.0f
 
 // 默认 PID 参数
 #define SPEED_PID_DEFAULT_KP    0.5f
@@ -149,7 +149,7 @@
 #define SPEED_PID_DERIVATIVE_ALPHA   0.2f
 
 // 闭环实际 PWM 输出限制
-#define SPEED_PID_PWM_LIMIT          160
+#define SPEED_PID_PWM_LIMIT          230
 
 // 兼容旧版配置
 #define SPEED_PID_MAX_INTEGRAL       255.0f

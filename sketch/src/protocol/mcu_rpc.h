@@ -7,8 +7,8 @@
 // 1. RPC 协议配置
 // =====================================================
 
-// V8：增加航向外环 PID
-constexpr uint32_t MCU_RPC_VERSION = 8;
+// V9：增加双轮同步速度控制
+constexpr uint32_t MCU_RPC_VERSION = 9;
 
 // MCU 心跳超时时间，单位 ms
 constexpr uint32_t MCU_CONTROL_TIMEOUT_MS = 800;
