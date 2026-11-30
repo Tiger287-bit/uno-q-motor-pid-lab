@@ -13,11 +13,11 @@ constexpr uint32_t HEADING_PID_INTERVAL_US = 20000UL;
 
 constexpr uint32_t HEADING_PID_MAX_INTERVAL_US = 50000UL;
 
-constexpr float HEADING_PID_DEFAULT_KP = 1.5f;
+constexpr float HEADING_PID_DEFAULT_KP = 1.0f;
 
 constexpr float HEADING_PID_DEFAULT_KI = 0.0f;
 
-constexpr float HEADING_PID_DEFAULT_KD = 0.1f;
+constexpr float HEADING_PID_DEFAULT_KD = 0.8f;
 
 constexpr float HEADING_PID_MAX_CORRECTION_RADPS = 0.5f;
 

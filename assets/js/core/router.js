@@ -41,6 +41,11 @@ const ROUTE_META = Object.freeze({
         title: "航向调试"
     },
 
+    [ROUTE_CONFIG.ODOM]: {
+        eyebrow: "LOCALIZATION",
+        title: "轮式里程计"
+    },
+
     [ROUTE_CONFIG.LOGS]: {
         eyebrow: "SYSTEM",
         title: "系统日志"

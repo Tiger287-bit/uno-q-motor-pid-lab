@@ -134,8 +134,8 @@
 #define SPEED_PID_FEEDFORWARD_RAMP_MMPS 50.0f
 
 // 默认 PID 参数
-#define SPEED_PID_DEFAULT_KP    0.5f
-#define SPEED_PID_DEFAULT_KI    0.6f
+#define SPEED_PID_DEFAULT_KP    2.0f
+#define SPEED_PID_DEFAULT_KI    0.8f
 #define SPEED_PID_DEFAULT_KD    0.0f
 
 // PID 参数范围

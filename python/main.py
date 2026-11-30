@@ -1199,6 +1199,44 @@ def get_imu_status():
     }
 
 
+
+def get_odom_status():
+    """
+    @description : 获取缓存的轮式里程计状态
+    @return : 里程计 HTTP 响应
+    """
+
+    telemetry = _latest_telemetry
+
+    if (
+        telemetry is None
+        or not mcu_service.is_ready()
+        or time.monotonic() - _latest_telemetry_at > 0.5
+    ):
+
+        return {
+            "success": False,
+            "message": "Odometry telemetry unavailable or stale."
+        }
+
+    odom = telemetry.get(
+        "chassis", {}
+    ).get("odom")
+
+    if not isinstance(odom, dict):
+
+        return {
+            "success": False,
+            "message": "Wheel odometry snapshot unavailable."
+        }
+
+    return {
+        "success": odom.get("valid") is True,
+
+        "odom": dict(odom)
+    }
+
+
 def publish_device_status(status):
     """
     @description : 广播 MCU 当前状态
@@ -1399,6 +1437,12 @@ def initialize_webui():
         "GET",
         "/api/imu",
         get_imu_status
+    )
+
+    ui.expose_api(
+        "GET",
+        "/api/odom",
+        get_odom_status
     )
 
 

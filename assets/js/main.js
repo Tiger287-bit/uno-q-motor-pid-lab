@@ -47,6 +47,10 @@ import {
     isChassisHeartbeatAllowed
 } from "./pages/chassis.js";
 
+import {
+    initializeOdomPage
+} from "./pages/odom.js";
+
 
 // =====================================================
 // 1. 应用运行状态
@@ -372,6 +376,16 @@ function initializeApplication() {
     if (!initializeChassisPage()) {
 
         console.error("[PID Lab] Chassis page initialization failed.");
+
+        return;
+
+    }
+
+    if (!initializeOdomPage()) {
+
+        console.error(
+            "[PID Lab] Odometry page initialization failed."
+        );
 
         return;
 

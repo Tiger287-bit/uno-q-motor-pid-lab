@@ -659,7 +659,7 @@ function createPage() {
                                 min="0"
                                 max="5"
                                 step="0.1"
-                                value="1.5">
+                                value="1.0">
                         </label>
 
                         <label>
@@ -681,7 +681,7 @@ function createPage() {
                                 min="0"
                                 max="1"
                                 step="0.01"
-                                value="0.1">
+                                value="0.8">
                         </label>
 
                     </div>

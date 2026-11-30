@@ -371,7 +371,7 @@ class TestProtocol(unittest.TestCase):
 
         self.assertEqual(
             response["payload"]["code"],
-            "handler_error"
+            "internal_error"
         )
 
         # 确保内部异常详情没有泄露给客户端

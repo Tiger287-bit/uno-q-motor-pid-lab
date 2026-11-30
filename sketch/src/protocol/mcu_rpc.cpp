@@ -13,6 +13,7 @@
 #include "../app/app_chassis.h"
 #include "../app/app_imu.h"
 #include "../app/app_heading_pid.h"
+#include "../app/app_wheel_odom.h"
 
 
 // =====================================================
@@ -1023,9 +1024,53 @@ static void appendHeadingSnapshot(String &payload)
 }
 
 
+
 /*
- * @description : 获取底盘完整运动状态
- * @return      : 42 字段 CSV 字符串
+ * @description : 追加轮式里程计状态
+ * @param payload : 底盘 RPC 快照
+ */
+static void appendWheelOdomSnapshot(String &payload)
+{
+    WheelOdomState state = {};
+
+    const bool valid =
+        appWheelOdomGetState(state);
+
+    payload += ",";
+    payload += String(valid ? 1 : 0);
+
+    payload += ",";
+    payload += String(state.xM, 6);
+
+    payload += ",";
+    payload += String(state.yM, 6);
+
+    payload += ",";
+    payload += String(state.yawRad, 6);
+
+    payload += ",";
+    payload += String(state.linearMps, 6);
+
+    payload += ",";
+    payload += String(state.angularRadps, 6);
+
+    payload += ",";
+    payload += String(state.rightDistanceM, 6);
+
+    payload += ",";
+    payload += String(state.leftDistanceM, 6);
+
+    payload += ",";
+    payload += String(state.totalDistanceM, 6);
+
+    payload += ",";
+    payload += String(state.sampleIntervalMs, 3);
+}
+
+
+/*
+ * @description : 获取底盘及轮式里程计状态
+ * @return      : 52 字段 CSV 字符串
  */
 static String rpcChassisGetState()
 {
@@ -1043,7 +1088,7 @@ static String rpcChassisGetState()
 
     String payload;
 
-    payload.reserve(640);
+    payload.reserve(768);
 
     // 1. 当前控制模式
     payload += String(
@@ -1109,6 +1154,9 @@ static String rpcChassisGetState()
 
     // 32～42. 航向 PID 状态
     appendHeadingSnapshot(payload);
+
+    // 43～52. 轮式里程计状态
+    appendWheelOdomSnapshot(payload);
 
     return payload;
 }

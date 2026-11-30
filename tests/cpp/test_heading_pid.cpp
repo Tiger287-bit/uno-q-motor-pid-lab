@@ -115,7 +115,7 @@ int main()
 
     assertNear(
         getState().correctionRadps,
-        radians(10.0f) * 1.5f
+        radians(10.0f) * HEADING_PID_DEFAULT_KP
     );
 
     printf("[PASS] Positive correction\n");
@@ -135,7 +135,7 @@ int main()
 
     assertNear(
         getState().correctionRadps,
-        -radians(10.0f) * 1.5f
+        -radians(10.0f) * HEADING_PID_DEFAULT_KP
     );
 
     printf("[PASS] Negative correction\n");
@@ -155,7 +155,7 @@ int main()
 
     assertNear(
         getState().correctionRadps,
-        -0.03f
+        -0.3f * HEADING_PID_DEFAULT_KD
     );
 
     printf("[PASS] Gyroscope derivative\n");

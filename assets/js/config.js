@@ -162,8 +162,8 @@ export const PID_CONFIG = Object.freeze({
 
     outputLimit: 230,
 
-    defaultKp: 0.5,
-    defaultKi: 0.6,
+    defaultKp: 2.0,
+    defaultKi: 0.8,
     defaultKd: 0.0,
 
     maxKp: 50,
@@ -269,6 +269,7 @@ export const ROUTE_CONFIG = Object.freeze({
     PID: "pid",
     CHASSIS: "chassis",
     HEADING: "heading",
+    ODOM: "odom",
     LOGS: "logs",
     CONNECTION: "connection"
 

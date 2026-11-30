@@ -1,4 +1,5 @@
 #include "app_speed_pid.h"
+#include "app_wheel_odom.h"
 
 #include "../config.h"
 #include "../bsp/bsp_motor.h"
@@ -38,6 +39,9 @@ uint32_t lastUpdateTime = 0;
 float lastSampleIntervalMs = 0.0f;
 
 bool encoderBaselineValid = false;
+
+// 里程计在第一次成功采样时建立原点
+bool wheelOdomStarted = false;
 
 bool initialized = false;
 
@@ -211,6 +215,8 @@ bool appSpeedPidInit()
     }
 
     lastUpdateTime = micros();
+
+    wheelOdomStarted = false;
 
     lastSampleIntervalMs = 0.0f;
 
@@ -750,9 +756,27 @@ void appSpeedPidUpdate()
     {
         encoderBaselineValid = false;
 
+        // 里程计失去连续采样基准
+        appWheelOdomInvalidate();
+
         safetyStop();
 
         return;
+    }
+
+    // 首次成功采样时建立里程计原点
+    // 不积分 MCU 初始化阶段的编码器变化
+    const bool odomHadBaseline = wheelOdomStarted;
+
+    if (!wheelOdomStarted)
+    {
+        appWheelOdomInit(
+            WHEEL_DIAMETER,
+            WHEEL_BASE,
+            ENCODER_CPR
+        );
+
+        wheelOdomStarted = true;
     }
 
     // 编码器异常恢复后重新建立基准
@@ -772,10 +796,13 @@ void appSpeedPidUpdate()
         return;
     }
 
+    // 速度环和里程计共享编码器增量
+    int32_t deltaCounts[MOTOR_COUNT] = {};
+
     // 更新双轮速度反馈
     for (uint8_t i = 0; i < MOTOR_COUNT; i++)
     {
-        const int32_t deltaCount =
+        deltaCounts[i] =
             calculateEncoderDelta(
                 currentCount[i],
                 previousEncoderCount[i]
@@ -783,7 +810,23 @@ void appSpeedPidUpdate()
 
         previousEncoderCount[i] = currentCount[i];
 
-        updateMotorSpeed(i, deltaCount, dt);
+        updateMotorSpeed(
+            i,
+            deltaCounts[i],
+            dt
+        );
+    }
+
+    // 更新轮式里程计
+    // M1 为右轮，M2 为左轮
+    // 驱动器关闭时也必须计算位姿
+    if (odomHadBaseline)
+    {
+        appWheelOdomUpdate(
+            deltaCounts[0],
+            deltaCounts[1],
+            dt
+        );
     }
 
     // 控制周期异常或驱动器故障

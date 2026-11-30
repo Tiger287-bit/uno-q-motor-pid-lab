@@ -9,6 +9,11 @@ import time
 
 from threading import Lock
 
+from services.wheel_odom_snapshot import (
+    WHEEL_ODOM_SNAPSHOT_FIELDS,
+    parse_wheel_odom_snapshot
+)
+
 from services.heading_snapshot import (
     HEADING_SNAPSHOT_FIELDS,
     parse_heading_snapshot
@@ -24,7 +29,7 @@ from services.imu_snapshot import (
 # 1. RPC 协议配置
 # =====================================================
 
-MCU_RPC_VERSION = 9
+MCU_RPC_VERSION = 10
 
 RPC_TIMEOUT = 1.0
 
@@ -667,7 +672,7 @@ class MCUService:
     def _parse_chassis_snapshot(self, result):
         """
         @description : 解析 MCU 差速底盘状态
-        @param result : 42 字段 CSV 数据
+        @param result : 52 字段 CSV 数据
         @return : 底盘状态字典
         """
 
@@ -677,7 +682,10 @@ class MCUService:
         parts = result.split(",")
 
         if len(parts) != (
-            16 + IMU_SNAPSHOT_FIELDS + HEADING_SNAPSHOT_FIELDS
+            16
+            + IMU_SNAPSHOT_FIELDS
+            + HEADING_SNAPSHOT_FIELDS
+            + WHEEL_ODOM_SNAPSHOT_FIELDS
         ):
             raise ValueError("Invalid chassis snapshot length.")
 
@@ -755,9 +763,29 @@ class MCUService:
                 "message": str(error)
             }
 
-        snapshot["heading"] = parse_heading_snapshot(
-            parts[16 + IMU_SNAPSHOT_FIELDS:]
+        heading_start = 16 + IMU_SNAPSHOT_FIELDS
+
+        odom_start = (
+            heading_start + HEADING_SNAPSHOT_FIELDS
         )
+
+        snapshot["heading"] = parse_heading_snapshot(
+            parts[heading_start:odom_start]
+        )
+
+        # 里程计异常不影响原有底盘运动状态
+        try:
+
+            snapshot["odom"] = parse_wheel_odom_snapshot(
+                parts[odom_start:]
+            )
+
+        except (ValueError, TypeError) as error:
+
+            snapshot["odom"] = {
+                "valid": False,
+                "message": str(error)
+            }
 
         return snapshot
 
@@ -827,7 +855,7 @@ class MCUService:
             return self._save_status(
                 self._create_status(
                     "connected",
-                    "MCU RPC V9 dual-wheel PID and heading ready.",
+                    "MCU RPC V10 chassis and wheel odometry ready.",
                     rpc_version=version,
                     latency_ms=round(total_latency, 3),
                     reachable=True,
