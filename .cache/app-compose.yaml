@@ -15,9 +15,9 @@ services:
       BOARD_NAME: unoq
       CONFIGURED_CARRIERS: ""
       HOST_DSP_INSTALLATION_PATH: ""
-      HOST_IP: 192.168.31.160
+      HOST_IP: 10.172.110.89
       MODELS_PATH: /var/lib/arduino-app-cli/models
-      VIDEO_DEVICE: ""
+      VIDEO_DEVICE: /dev/video0
       XDG_RUNTIME_DIR: /run/user/1000
     extra_hosts:
       - msgpack-rpc-router=host-gateway

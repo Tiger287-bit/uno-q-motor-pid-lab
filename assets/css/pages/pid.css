@@ -550,3 +550,319 @@
     }
 
 }
+
+/* =====================================================
+   11. PID 双栏调试工作区
+   ===================================================== */
+
+#page-pid .pid-workspace {
+    display: grid;
+
+    grid-template-columns: minmax(0, 1fr);
+
+    align-items: start;
+
+    gap: 14px;
+
+    width: 100%;
+
+    min-width: 0;
+}
+
+
+/* =====================================================
+   12. 左侧控制区域
+   ===================================================== */
+
+.pid-controls-column {
+    display: flex;
+
+    flex-direction: column;
+
+    gap: 14px;
+
+    min-width: 0;
+}
+
+.pid-controls-column .pid-wheel-grid {
+    display: grid;
+
+    grid-template-columns: minmax(0, 1fr);
+
+    gap: 14px;
+}
+
+.pid-controls-column .pid-toolbar,
+.pid-controls-column .pid-motor-card {
+    padding: 16px;
+}
+
+.pid-controls-column .pid-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    gap: 8px;
+}
+
+.pid-controls-column .pid-metric {
+    padding: 12px;
+}
+
+.pid-controls-column .pid-metric-content strong {
+    font-size: 22px;
+}
+
+.pid-controls-column .pid-feedforward-info {
+    gap: 8px;
+}
+
+.pid-controls-column .pid-feedforward-info-item {
+    padding: 10px;
+}
+
+.pid-controls-column .pid-toolbar-actions button {
+    flex: 1 1 auto;
+}
+
+
+/* =====================================================
+   13. 右侧实时曲线区域
+   ===================================================== */
+
+.pid-chart-sidebar {
+    min-width: 0;
+
+    padding: 12px;
+
+    border: 1px solid var(--color-border);
+
+    border-radius: var(--radius-lg);
+
+    background: var(--color-bg-panel);
+}
+
+.pid-workspace-chart-header {
+    display: flex;
+
+    align-items: center;
+
+    justify-content: space-between;
+
+    flex-wrap: wrap;
+
+    gap: 8px;
+
+    margin-bottom: 12px;
+}
+
+.pid-workspace-chart-header h3 {
+    font-size: 16px;
+
+    font-weight: 600;
+
+    color: var(--color-text-primary);
+}
+
+.pid-workspace-chart-header p {
+    margin-top: 3px;
+
+    font-size: 11px;
+
+    color: var(--color-text-secondary);
+}
+
+.pid-chart-follow-label {
+    display: none;
+
+    color: var(--color-primary);
+
+    font-size: 11px;
+
+    white-space: nowrap;
+}
+
+
+/* =====================================================
+   14. 四张曲线采用 2×2 网格
+   ===================================================== */
+
+.pid-workspace-chart-grid {
+    display: grid;
+
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    gap: 10px;
+}
+
+.pid-workspace-chart-card {
+    min-width: 0;
+
+    margin: 0;
+
+    padding: 10px;
+
+    border: 1px solid var(--color-border);
+
+    border-radius: var(--radius-md);
+
+    background: var(--color-bg-input);
+}
+
+.pid-workspace-chart-card .pid-section-heading {
+    margin-bottom: 8px;
+}
+
+.pid-workspace-chart-card .pid-section-heading h4 {
+    font-size: 13px;
+}
+
+.pid-workspace-chart-card .pid-chart-legend {
+    gap: 8px;
+
+    margin-bottom: 8px;
+}
+
+.pid-workspace-chart-card .pid-chart-legend > span {
+    font-size: 10px;
+}
+
+#page-pid .pid-workspace-chart-card .pid-chart {
+    width: 100%;
+
+    height: 200px;
+
+    min-width: 0;
+}
+
+
+/* =====================================================
+   15. 桌面端吸顶布局
+   ===================================================== */
+
+@media (min-width: 1150px) {
+
+    /*
+     * 仅在 PID 页面激活时限制应用高度，
+     * 让 app-content 成为实际滚动容器。
+     *
+     * 避免祖先元素 overflow 导致 sticky 失效。
+     */
+
+    .app-shell:has(#page-pid:not([hidden])) {
+        height: 100vh;
+
+        height: 100dvh;
+
+        min-height: 0;
+    }
+
+    .app-shell:has(#page-pid:not([hidden])) .app-main {
+        min-height: 0;
+    }
+
+    .app-shell:has(#page-pid:not([hidden])) .app-sidebar {
+        min-height: 0;
+    }
+
+    .app-content:has(#page-pid:not([hidden])) {
+        min-height: 0;
+
+        padding: 16px;
+
+        overflow-y: auto;
+    }
+
+    .page-container:has(#page-pid:not([hidden])) {
+        margin-left: 0;
+
+        margin-right: auto;
+    }
+
+    /*
+     * 左侧约 40%，右侧约 60%。
+     * 缩小两栏之间的间距。
+     */
+
+    #page-pid .pid-workspace {
+        grid-template-columns:
+            minmax(330px, 2fr)
+            minmax(0, 3fr);
+
+        gap: 14px;
+    }
+
+    /*
+     * 右侧曲线跟随页面滚动，
+     * 到达顶部后固定在可视区域。
+     */
+
+    #page-pid .pid-chart-sidebar {
+        position: sticky;
+
+        top: 8px;
+
+        align-self: start;
+
+        max-height: calc(
+            100dvh - var(--header-height) - 32px
+        );
+
+        overflow-y: auto;
+    }
+
+    #page-pid .pid-chart-follow-label {
+        display: inline-block;
+    }
+
+    /*
+     * 根据屏幕高度调整图表尺寸，
+     * 尽量同时显示四张曲线。
+     */
+
+    #page-pid .pid-workspace-chart-card .pid-chart {
+        height: clamp(
+            120px,
+            calc((100vh - 300px) / 2),
+            220px
+        );
+
+        height: clamp(
+            120px,
+            calc((100dvh - 300px) / 2),
+            220px
+        );
+    }
+
+}
+
+
+/* =====================================================
+   16. 窄屏幕兼容
+   ===================================================== */
+
+@media (max-width: 1149px) {
+
+    .pid-chart-sidebar {
+        position: static;
+
+        max-height: none;
+
+        overflow: visible;
+    }
+
+}
+
+@media (max-width: 650px) {
+
+    .pid-workspace-chart-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #page-pid .pid-workspace-chart-card .pid-chart {
+        height: 190px;
+    }
+
+    .pid-controls-column .pid-feedforward-info {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+}

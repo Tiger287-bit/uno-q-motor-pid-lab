@@ -873,6 +873,151 @@ function createPage() {
 }
 
 
+
+/*
+ * @description : 构建左侧控制、右侧实时曲线的 PID 工作区
+ * @param root  : PID 页面根元素
+ * @return      : true 表示布局构建成功
+ */
+function buildPIDWorkspace(root) {
+
+    const body = root.querySelector(".pid-page-body");
+
+    if (!body) {
+        return false;
+    }
+
+    // -----------------------------------------
+    // 1. 获取四个现有曲线区块
+    // -----------------------------------------
+
+    const charts = [
+        {
+            id: "M1-speed-chart",
+            title: "M1 · 右轮速度"
+        },
+        {
+            id: "M2-speed-chart",
+            title: "M2 · 左轮速度"
+        },
+        {
+            id: "M1-pwm-chart",
+            title: "M1 · 右轮 PWM"
+        },
+        {
+            id: "M2-pwm-chart",
+            title: "M2 · 左轮 PWM"
+        }
+    ].map(item => ({
+
+        ...item,
+
+        element: root
+            .querySelector(`#${item.id}`)
+            ?.closest(".pid-chart-section")
+
+    }));
+
+    // 确认四个区块全部存在后再修改 DOM
+    if (charts.some(item => !item.element)) {
+
+        console.error(
+            "[PID] Chart section not found."
+        );
+
+        return false;
+
+    }
+
+    // -----------------------------------------
+    // 2. 创建左侧控制区域
+    // -----------------------------------------
+
+    const controls = document.createElement("div");
+
+    controls.className = "pid-controls-column";
+
+    const originalChildren = Array.from(
+        body.children
+    );
+
+    for (const child of originalChildren) {
+
+        controls.appendChild(child);
+
+    }
+
+    // -----------------------------------------
+    // 3. 创建右侧曲线区域
+    // -----------------------------------------
+
+    const sidebar = document.createElement("aside");
+
+    sidebar.className = "pid-chart-sidebar";
+
+    sidebar.innerHTML = `
+        <div class="pid-workspace-chart-header">
+
+            <div>
+                <h3>双轮实时曲线</h3>
+
+                <p>Dual Wheel Response</p>
+            </div>
+
+            <span class="pid-chart-follow-label">
+                滚动跟随
+            </span>
+
+        </div>
+    `;
+
+    const grid = document.createElement("div");
+
+    grid.className = "pid-workspace-chart-grid";
+
+    // -----------------------------------------
+    // 4. 移动原有曲线 DOM
+    // -----------------------------------------
+
+    for (const item of charts) {
+
+        const section = item.element;
+
+        const heading = section.querySelector("h4");
+
+        if (heading) {
+
+            heading.textContent = item.title;
+
+        }
+
+        section.classList.add(
+            "pid-workspace-chart-card"
+        );
+
+        // 保留原始 Canvas ID
+        // 不重新创建 Canvas，不影响原有绘图逻辑
+        grid.appendChild(section);
+
+    }
+
+    sidebar.appendChild(grid);
+
+    // -----------------------------------------
+    // 5. 完成左右分栏
+    // -----------------------------------------
+
+    body.appendChild(controls);
+
+    body.appendChild(sidebar);
+
+    body.classList.add("pid-workspace");
+
+    return true;
+
+}
+
+
 // =====================================================
 // 4. 页面辅助函数
 // =====================================================
@@ -2838,6 +2983,8 @@ export function initializePIDPage() {
     wrapper.innerHTML = createPage();
 
     pageState.root = wrapper.firstElementChild;
+
+    buildPIDWorkspace(pageState.root);
 
     container.appendChild(pageState.root);
 
