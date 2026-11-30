@@ -31,6 +31,8 @@ from services.mcu_service import (
     CHASSIS_COMMAND_TIMEOUT_MS
 )
 
+from services.wheel_imu_ekf import WheelImuEKF
+
 from services.encoder_telemetry_service import (
     EncoderTelemetryService,
     ENCODER_CPR
@@ -65,6 +67,8 @@ ui = WebUI(port=WEBUI_PORT)
 mcu_service = MCUService()
 
 encoder_telemetry_service = EncoderTelemetryService()
+
+wheel_imu_ekf = WheelImuEKF()
 
 
 # =====================================================
@@ -563,6 +567,71 @@ def build_motor_snapshot(
 # =====================================================
 # 10. 构建实时遥测
 # =====================================================
+
+
+def update_fused_odom(chassis, timestamp_s):
+    """
+    @description : 根据底盘遥测更新融合里程计
+    @param chassis : MCU 底盘状态快照
+    @param timestamp_s : 底盘快照接收时间
+    @return : EKF 融合里程计状态
+    """
+
+    try:
+
+        odom = chassis.get("odom")
+
+        imu = chassis.get("imu")
+
+        current = wheel_imu_ekf.snapshot()
+
+        # 初始化阶段等待有效轮式里程计，
+        # 避免 MCU 尚未就绪时直接锁定 EKF。
+
+        if (
+            current["mode"] == "waiting"
+            and (
+                not isinstance(odom, dict)
+                or odom.get("valid") is not True
+            )
+        ):
+
+            return current
+
+        return wheel_imu_ekf.update(
+            odom,
+            imu,
+            timestamp_s
+        )
+
+    except Exception:
+
+        logger.exception(
+            "Wheel IMU EKF update failed."
+        )
+
+        # 融合模块异常不影响原有底盘控制
+
+        return wheel_imu_ekf.invalidate(
+            "ekf_internal_error"
+        )
+
+
+def invalidate_fused_odom(reason):
+    """
+    @description : 标记已经建立基准的融合里程计失效
+    @param reason : 失效原因
+    """
+
+    if wheel_imu_ekf.snapshot()["valid"]:
+
+        wheel_imu_ekf.invalidate(reason)
+
+        logger.warning(
+            "Fused odometry invalidated: %s",
+            reason
+        )
+
 
 def build_telemetry(counts, speed, chassis):
     """
@@ -1237,6 +1306,50 @@ def get_odom_status():
     }
 
 
+
+def get_fused_odom_status():
+    """
+    @description : 获取缓存的 EKF 融合里程计
+    @return : 融合里程计 HTTP 响应
+    """
+
+    telemetry = _latest_telemetry
+
+    if (
+        telemetry is None
+        or not mcu_service.is_ready()
+        or time.monotonic() - _latest_telemetry_at > 0.5
+    ):
+
+        return {
+            "success": False,
+
+            "message": (
+                "Fused odometry telemetry unavailable or stale."
+            )
+        }
+
+    fused = telemetry.get(
+        "chassis", {}
+    ).get("fused_odom")
+
+    if not isinstance(fused, dict):
+
+        return {
+            "success": False,
+
+            "message": (
+                "Fused odometry snapshot unavailable."
+            )
+        }
+
+    return {
+        "success": fused.get("valid") is True,
+
+        "odom": dict(fused)
+    }
+
+
 def publish_device_status(status):
     """
     @description : 广播 MCU 当前状态
@@ -1330,14 +1443,30 @@ def user_loop():
 
             chassis = mcu_service.get_chassis_state()
 
+            # 使用底盘快照接收时间进行 EKF 更新
+
+            chassis_timestamp = time.monotonic()
+
             telemetry = build_telemetry(
                 counts,
                 speed,
                 chassis
             )
 
+            # 更新轮式里程计与 IMU 融合状态
+
+            telemetry["chassis"]["fused_odom"] = (
+                update_fused_odom(
+                    chassis,
+                    chassis_timestamp
+                )
+            )
+
+            # 缓存完整遥测数据
+
             _latest_telemetry = telemetry
-            _latest_telemetry_at = time.monotonic()
+
+            _latest_telemetry_at = chassis_timestamp
 
             _last_telemetry_error_key = None
 
@@ -1355,6 +1484,15 @@ def user_loop():
                 _last_telemetry_error_key = error_key
 
             encoder_telemetry_service.reset()
+
+            # 确认 MCU 已不可用时，停止融合。
+            # 短暂读取失败由 EKF 自身的时间间隔检查处理。
+
+            if not mcu_service.is_ready():
+
+                invalidate_fused_odom(
+                    "mcu_not_ready"
+                )
 
             _latest_telemetry = None
 
@@ -1386,6 +1524,10 @@ def user_loop():
     else:
 
         encoder_telemetry_service.reset()
+
+        invalidate_fused_odom(
+            "mcu_not_ready"
+        )
 
         _latest_telemetry = None
 
@@ -1443,6 +1585,12 @@ def initialize_webui():
         "GET",
         "/api/odom",
         get_odom_status
+    )
+
+    ui.expose_api(
+        "GET",
+        "/api/odom/fused",
+        get_fused_odom_status
     )
 
 

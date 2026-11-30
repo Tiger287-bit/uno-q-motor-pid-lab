@@ -1,162 +1,220 @@
-/*
- * @description : 轮式里程计调试页面样式
- */
+/* =====================================================
+   7. 原始与融合里程计配色
+   ===================================================== */
 
-.odom-workspace {
-    display: grid;
-    grid-template-columns:
-        minmax(300px, 2fr)
-        minmax(0, 3fr);
-    align-items: start;
-    gap: 16px;
+.odom-pose-wheel {
+    border-left: 3px solid #60a5fa;
 }
 
-.odom-controls {
+.odom-pose-fused {
+    border-left: 3px solid #39c5bb;
+}
+
+.odom-pose-wheel .odom-metric strong {
+    color: #60a5fa;
+}
+
+.odom-pose-fused .odom-metric strong {
+    color: #39c5bb;
+}
+
+
+/* =====================================================
+   8. 状态标签
+   ===================================================== */
+
+.odom-state-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+}
+
+.odom-state-label[data-valid="true"] {
+    color: #39c5bb;
+}
+
+.odom-state-label[data-valid="false"] {
+    color: #ef4444;
+}
+
+.odom-state-label[data-mode="wheel_only"],
+.odom-state-label[data-mode="imu_rejected"],
+.odom-state-label[data-mode="baseline"] {
+    color: #f59e0b;
+}
+
+
+/* =====================================================
+   9. EKF 融合权重
+   ===================================================== */
+
+.odom-weight-panel {
+    margin-top: 16px;
+}
+
+.odom-weight-label {
     display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
-}
-
-.odom-panel {
-    min-width: 0;
-    padding: 16px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-bg-panel);
-}
-
-.odom-panel h3 {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--color-text-primary);
-}
-
-.odom-panel-header {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--color-text-secondary);
 }
 
-.odom-metric-grid {
+#wheel-weight {
+    color: #60a5fa;
+}
+
+#imu-weight {
+    color: #39c5bb;
+}
+
+.odom-weight-track {
+    display: flex;
+    height: 10px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: var(--color-bg-input);
+}
+
+#wheel-weight-bar {
+    width: 0;
+    background: #60a5fa;
+}
+
+#imu-weight-bar {
+    width: 0;
+    background: #39c5bb;
+}
+
+
+/* =====================================================
+   10. 双轨迹图例
+   ===================================================== */
+
+.odom-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-top: 14px;
+}
+
+.odom-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.odom-legend span::before {
+    content: "";
+    display: inline-block;
+    width: 22px;
+    height: 3px;
+    border-radius: 2px;
+}
+
+.odom-legend-wheel {
+    color: #60a5fa;
+}
+
+.odom-legend-wheel::before {
+    background: #60a5fa;
+}
+
+.odom-legend-fused {
+    color: #39c5bb;
+}
+
+.odom-legend-fused::before {
+    background: #39c5bb;
+}
+
+
+/* =====================================================
+   11. 轨迹显示选项
+   ===================================================== */
+
+.odom-track-options {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 14px;
+}
+
+.odom-track-options label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+}
+
+#show-wheel-track {
+    accent-color: #60a5fa;
+}
+
+#show-fused-track {
+    accent-color: #39c5bb;
+}
+
+
+/* =====================================================
+   12. 轨迹差异信息
+   ===================================================== */
+
+.odom-track-summary {
     display: grid;
+
     grid-template-columns:
         repeat(2, minmax(0, 1fr));
+
     gap: 10px;
-    margin-top: 14px;
-}
 
-.odom-metric {
-    min-width: 0;
-    padding: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-bg-input);
-}
-
-.odom-metric > span {
-    display: block;
-    margin-bottom: 8px;
-    font-size: 12px;
-    color: var(--color-text-secondary);
-}
-
-.odom-metric strong {
-    font-family: var(--font-family-mono);
-    font-size: 22px;
-    color: var(--color-primary);
-    overflow-wrap: anywhere;
-}
-
-.odom-metric small {
-    margin-left: 5px;
-    font-size: 11px;
-    color: var(--color-text-secondary);
-}
-
-#odom-status {
-    font-size: 12px;
-    color: var(--color-warning);
-}
-
-#odom-status[data-valid="true"] {
-    color: var(--color-success);
-}
-
-.odom-note {
     margin-top: 12px;
-    font-size: 12px;
-    line-height: 1.8;
-    color: var(--color-text-secondary);
 }
 
-#odom-canvas {
-    display: block;
-    width: 100%;
-    height: clamp(300px, 58vh, 650px);
-    margin-top: 14px;
-    background: var(--color-bg-input);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
+.odom-track-summary .odom-metric strong {
+    font-size: 20px;
 }
 
 
-/* 桌面端轨迹滚动跟随 */
+/* =====================================================
+   13. 桌面端布局优化
+   ===================================================== */
 
 @media (min-width: 1150px) {
 
-    .app-shell:has(#page-odom:not([hidden])) {
-        height: 100vh;
-        height: 100dvh;
-        min-height: 0;
+    #page-odom .odom-workspace {
+
+        grid-template-columns:
+            minmax(330px, 2fr)
+            minmax(0, 3fr);
+
+        gap: 14px;
     }
 
-    .app-shell:has(#page-odom:not([hidden])) .app-main,
-    .app-shell:has(#page-odom:not([hidden])) .app-sidebar {
-        min-height: 0;
-    }
+    #page-odom #odom-canvas {
 
-    .app-content:has(#page-odom:not([hidden])) {
-        min-height: 0;
-        overflow-y: auto;
-        padding: 16px;
-    }
-
-    .odom-trajectory {
-        position: sticky;
-        top: 8px;
-        max-height: calc(
-            100dvh - var(--header-height) - 32px
+        height: clamp(
+            280px,
+            calc(100dvh - 350px),
+            580px
         );
-        overflow-y: auto;
+
     }
 
 }
-
-
-@media (max-width: 1149px) {
-
-    .odom-workspace {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-}
-
 
 @media (max-width: 480px) {
 
-    .odom-panel {
-        padding: 12px;
-    }
-
-    .odom-metric strong {
-        font-size: 18px;
-    }
-
-    #odom-canvas {
-        height: 320px;
+    .odom-track-summary {
+        grid-template-columns:
+            minmax(0, 1fr);
     }
 
 }
