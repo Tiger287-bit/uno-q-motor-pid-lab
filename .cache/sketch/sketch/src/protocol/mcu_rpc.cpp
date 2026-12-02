@@ -245,6 +245,26 @@ static bool individualMotionAllowed()
  * @description : 获取 MCU RPC 协议版本
  * @return      : 当前协议版本
  */
+/*
+ * @description : Bridge 后台线程存活检测
+ * @return      : 固定诊断值 101
+ */
+static uint32_t rpcDiagnosticFast()
+{
+    return 101;
+}
+
+
+/*
+ * @description : MCU 主循环线程存活检测
+ * @return      : 固定诊断值 102
+ */
+static uint32_t rpcDiagnosticSafe()
+{
+    return 102;
+}
+
+
 static uint32_t rpcGetProtocolVersion()
 {
     return MCU_RPC_VERSION;
@@ -1182,6 +1202,19 @@ bool mcuRpcInit()
     {
         return false;
     }
+
+    // 后台线程诊断接口
+    // 不读取共享状态，不访问外设，不执行 Bridge.call
+    Bridge.provide(
+        "motor_pid_lab_diag_fast",
+        rpcDiagnosticFast
+    );
+
+    // 主循环线程诊断接口
+    Bridge.provide_safe(
+        "motor_pid_lab_diag_safe",
+        rpcDiagnosticSafe
+    );
 
     bool registered = true;
 

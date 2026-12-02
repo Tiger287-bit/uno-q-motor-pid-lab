@@ -31,7 +31,9 @@ from services.mcu_service import (
     CHASSIS_COMMAND_TIMEOUT_MS
 )
 
-from services.wheel_imu_ekf import WheelImuEKF
+from services.wheel_imu_ekf import WheelImuEKF, finite
+
+from services.odom_origin import OdomOrigin
 
 from services.encoder_telemetry_service import (
     EncoderTelemetryService,
@@ -70,6 +72,8 @@ encoder_telemetry_service = EncoderTelemetryService()
 
 wheel_imu_ekf = WheelImuEKF()
 
+odom_origin = OdomOrigin()
+
 
 # =====================================================
 # 3. 应用运行状态
@@ -89,6 +93,17 @@ _control_lock = RLock()
 _controller_sid = None
 
 _controller_last_seen = 0.0
+
+_odom_reset_sequence = 0
+
+_odom_reset_deadline = 0.0
+
+_odom_reset_status = {
+    "request_id": 0,
+    "state": "idle",
+    "message": "",
+    "origin_id": 0
+}
 
 
 # =====================================================
@@ -630,6 +645,271 @@ def invalidate_fused_odom(reason):
         logger.warning(
             "Fused odometry invalidated: %s",
             reason
+        )
+
+
+
+def can_reset_odom(telemetry, raw_odom):
+    """
+    @description : 检查是否允许重置里程计
+    @return : 不允许时返回原因，允许时返回 None
+    """
+
+    if not mcu_service.is_ready():
+
+        return "MCU is not ready."
+
+    if not odom_origin.valid_pose(raw_odom):
+
+        return "Raw odometry is invalid."
+
+    if _controller_sid is not None:
+
+        return "Release motion control first."
+
+    if telemetry.get("driver_enabled") is not False:
+
+        return "Disable motor driver first."
+
+    if telemetry.get("control_mode") != "none":
+
+        return "Chassis control is active."
+
+    if raw_odom.get("velocity_valid") is not True:
+
+        return "Odometry velocity is unavailable."
+
+    linear = raw_odom.get("linear_mps")
+
+    angular = raw_odom.get("angular_radps")
+
+    if (
+        not finite(linear)
+        or not finite(angular)
+        or abs(linear) > 0.005
+        or abs(angular) > 0.015
+    ):
+
+        return "Robot is moving."
+
+    for motor_id in ("M1", "M2"):
+
+        motor = telemetry.get(
+            "motors", {}
+        ).get(motor_id, {})
+
+        speed = motor.get("actual_mmps")
+
+        if (
+            motor.get("mode") != "stop"
+            or motor.get("pwm") != 0
+            or not finite(speed)
+            or abs(speed) > 5.0
+        ):
+
+            return "Both wheels must be stopped."
+
+    imu = telemetry.get(
+        "chassis", {}
+    ).get("imu", {})
+
+    if imu.get("valid") is True:
+
+        gyro = imu.get("yaw_rate_radps")
+
+        if not finite(gyro) or abs(gyro) > 0.015:
+
+            return "Robot is rotating."
+
+    return None
+
+
+def request_odom_reset(payload: dict):
+    """
+    @description : 提交里程计重置请求
+    @param payload : 用户确认信息
+    @return : 重置请求受理状态
+    """
+
+    global _odom_reset_sequence
+    global _odom_reset_deadline
+    global _odom_reset_status
+
+    if payload.get("confirm") is not True:
+
+        return {
+            "success": False,
+            "message": "Reset confirmation required."
+        }
+
+    with _control_lock:
+
+        telemetry = _latest_telemetry
+
+        now = time.monotonic()
+
+        if (
+            telemetry is None
+            or now - _latest_telemetry_at > 0.5
+        ):
+
+            return {
+                "success": False,
+                "message": "Telemetry unavailable or stale."
+            }
+
+        raw = telemetry.get(
+            "chassis", {}
+        ).get("raw_odom")
+
+        reason = can_reset_odom(
+            telemetry,
+            raw
+        )
+
+        if reason:
+
+            return {
+                "success": False,
+                "message": reason
+            }
+
+        if (
+            _odom_reset_status["state"] == "pending"
+            and now < _odom_reset_deadline
+        ):
+
+            return {
+                "success": False,
+                "message": "Reset request already pending."
+            }
+
+        _odom_reset_sequence += 1
+
+        _odom_reset_deadline = now + 2.0
+
+        _odom_reset_status = {
+            "request_id": _odom_reset_sequence,
+            "state": "pending",
+            "message": "Waiting for next telemetry sample.",
+            "origin_id": odom_origin.origin_id
+        }
+
+        return {
+            "success": True,
+            **_odom_reset_status
+        }
+
+
+def expire_odom_reset():
+    """
+    @description : 清除超时的原点重置请求
+    """
+
+    global _odom_reset_status
+
+    with _control_lock:
+
+        if (
+            _odom_reset_status["state"] == "pending"
+            and time.monotonic() >= _odom_reset_deadline
+        ):
+
+            _odom_reset_status = {
+                **_odom_reset_status,
+                "state": "failed",
+                "message": "Odometry reset request expired."
+            }
+
+
+def update_odom_origin(
+    telemetry,
+    chassis,
+    timestamp_s
+):
+    """
+    @description : 在遥测循环中统一处理原点及 EKF
+    """
+
+    global _odom_reset_status
+
+    raw = chassis.get("odom")
+
+    raw_snapshot = (
+        dict(raw)
+        if isinstance(raw, dict)
+        else {"valid": False}
+    )
+
+    # 保留 MCU 原始位姿，用于诊断
+
+    raw_snapshot["frame_id"] = "mcu_odom"
+
+    telemetry["chassis"]["raw_odom"] = raw_snapshot
+
+    with _control_lock:
+
+        expire_odom_reset()
+
+        if _odom_reset_status["state"] == "pending":
+
+            reason = can_reset_odom(
+                telemetry,
+                raw
+            )
+
+            if reason is None:
+
+                # 统一重置原点及 EKF 内部状态
+
+                origin_id = odom_origin.reset(raw)
+
+                wheel_imu_ekf.reset()
+
+                _odom_reset_status = {
+                    **_odom_reset_status,
+                    "state": "completed",
+                    "message": "Odometry origin reset.",
+                    "origin_id": origin_id
+                }
+
+                logger.info(
+                    "Odometry origin reset: %s",
+                    origin_id
+                )
+
+            else:
+
+                _odom_reset_status = {
+                    **_odom_reset_status,
+                    "state": "failed",
+                    "message": reason
+                }
+
+        # 原始轮式位姿转换至统一原点
+
+        projected = odom_origin.transform(raw)
+
+        telemetry["chassis"]["odom"] = projected
+
+        # EKF 接收转换后的轮式位姿
+        # 编码器累计距离仍保持连续
+
+        fusion_input = dict(chassis)
+
+        fusion_input["odom"] = projected
+
+        fused = update_fused_odom(
+            fusion_input,
+            timestamp_s
+        )
+
+        fused["origin_id"] = odom_origin.origin_id
+
+        telemetry["chassis"]["fused_odom"] = fused
+
+        telemetry["chassis"]["odom_reset"] = dict(
+            _odom_reset_status
         )
 
 
@@ -1204,32 +1484,26 @@ def get_health():
 
 def get_chassis_status():
     """
-    @description : 获取底盘实时状态
-    @return : 底盘状态 HTTP 响应
+    @description : 获取缓存的完整底盘状态
     """
 
-    if not mcu_service.is_ready():
+    telemetry = _latest_telemetry
+
+    if (
+        telemetry is None
+        or not mcu_service.is_ready()
+        or time.monotonic() - _latest_telemetry_at > 0.5
+    ):
 
         return {
             "success": False,
-            "message": "MCU is not ready."
+            "message": "Chassis telemetry unavailable or stale."
         }
 
-    try:
-
-        state = mcu_service.get_chassis_state()
-
-        return {
-            "success": True,
-            "chassis": state
-        }
-
-    except Exception as error:
-
-        return {
-            "success": False,
-            "message": str(error)
-        }
+    return {
+        "success": True,
+        "chassis": dict(telemetry["chassis"])
+    }
 
 
 # =====================================================
@@ -1305,6 +1579,42 @@ def get_odom_status():
         "odom": dict(odom)
     }
 
+
+
+
+def get_raw_odom_status():
+    """
+    @description : 获取 MCU 原始里程计快照
+    """
+
+    telemetry = _latest_telemetry
+
+    if (
+        telemetry is None
+        or not mcu_service.is_ready()
+        or time.monotonic() - _latest_telemetry_at > 0.5
+    ):
+
+        return {
+            "success": False,
+            "message": "Raw odometry unavailable or stale."
+        }
+
+    raw = telemetry.get(
+        "chassis", {}
+    ).get("raw_odom")
+
+    if not isinstance(raw, dict):
+
+        return {
+            "success": False,
+            "message": "Raw odometry unavailable."
+        }
+
+    return {
+        "success": raw.get("valid") is True,
+        "odom": dict(raw)
+    }
 
 
 def get_fused_odom_status():
@@ -1405,6 +1715,8 @@ def user_loop():
 
     cycle_started = time.monotonic()
 
+    expire_odom_reset()
+
     check_controller_timeout()
 
     # -----------------------------------------
@@ -1455,11 +1767,10 @@ def user_loop():
 
             # 更新轮式里程计与 IMU 融合状态
 
-            telemetry["chassis"]["fused_odom"] = (
-                update_fused_odom(
-                    chassis,
-                    chassis_timestamp
-                )
+            update_odom_origin(
+                telemetry,
+                chassis,
+                chassis_timestamp
             )
 
             # 缓存完整遥测数据
@@ -1591,6 +1902,18 @@ def initialize_webui():
         "GET",
         "/api/odom/fused",
         get_fused_odom_status
+    )
+
+    ui.expose_api(
+        "GET",
+        "/api/odom/raw",
+        get_raw_odom_status
+    )
+
+    ui.expose_api(
+        "POST",
+        "/api/odom/reset",
+        request_odom_reset
     )
 
 

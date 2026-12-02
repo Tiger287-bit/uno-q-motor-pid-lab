@@ -28,6 +28,25 @@ IMU_YAW_NOISE = 0.025
 
 
 # =====================================================
+# 静止检测与零运动约束
+# =====================================================
+
+# 双轮累计位移变化阈值，单位 m
+STATIONARY_WHEEL_EPS_M = 0.000001
+
+# IMU 最大静止角速度，单位 rad/s
+STATIONARY_GYRO_RADPS = 0.015
+
+# 连续静止确认时间，单位 s
+STATIONARY_DWELL_S = 0.5
+
+# 静止状态残余过程噪声系数
+STATIONARY_DISTANCE_NOISE = 0.0003
+
+STATIONARY_YAW_NOISE = 0.003
+
+
+# =====================================================
 # 2. 数学辅助函数
 # =====================================================
 
@@ -195,6 +214,12 @@ class WheelImuEKF:
 
         self.sample_count = 0
 
+        # 静止状态及连续静止时间
+
+        self.stationary = False
+
+        self.stationary_duration_s = 0.0
+
 
     # =================================================
     # 3.2 状态失效处理
@@ -212,6 +237,10 @@ class WheelImuEKF:
         self.fault = reason
 
         self.mode = "invalid"
+
+        self.stationary = False
+
+        self.stationary_duration_s = 0.0
 
         self.linear_mps = None
 
@@ -273,6 +302,88 @@ class WheelImuEKF:
     # =================================================
     # 3.4 融合更新
     # =================================================
+
+
+    def update_stationary(
+        self,
+        dr,
+        dl,
+        total_delta,
+        imu,
+        imu_delta,
+        dt
+    ):
+        """
+        @description : 更新机器人静止检测状态
+        @param dr : 右轮位移增量，单位 m
+        @param dl : 左轮位移增量，单位 m
+        @param total_delta : 累计路程增量，单位 m
+        @param imu : IMU 状态字典
+        @param imu_delta : 有效 IMU 旋转增量
+        @param dt : 采样周期，单位 s
+        @return : true 表示已确认静止
+        """
+
+        gyro_z = (
+
+            imu.get("yaw_rate_radps")
+
+            if isinstance(imu, dict)
+
+            else None
+
+        )
+
+        # 双轮编码器均未发生有效运动
+
+        wheels_stationary = (
+
+            abs(dr) <= STATIONARY_WHEEL_EPS_M
+
+            and abs(dl) <= STATIONARY_WHEEL_EPS_M
+
+            and abs(total_delta) <=
+                STATIONARY_WHEEL_EPS_M
+
+        )
+
+        # IMU 瞬时及区间平均角速度均接近零
+
+        imu_stationary = (
+
+            finite(gyro_z)
+
+            and finite(imu_delta)
+
+            and abs(gyro_z) <=
+                STATIONARY_GYRO_RADPS
+
+            and abs(imu_delta / dt) <=
+                STATIONARY_GYRO_RADPS
+
+        )
+
+        if wheels_stationary and imu_stationary:
+
+            self.stationary_duration_s += dt
+
+            self.stationary = (
+
+                self.stationary_duration_s + 1e-9
+                >= STATIONARY_DWELL_S
+
+            )
+
+        else:
+
+            # 检测到运动或 IMU 异常立即解除约束
+
+            self.stationary_duration_s = 0.0
+
+            self.stationary = False
+
+        return self.stationary
+
 
     def update(
         self,
@@ -610,8 +721,48 @@ class WheelImuEKF:
 
 
         # ---------------------------------------------
-        # 12. SE(2) 圆弧积分
+        # 12. SE(2) 圆弧积分与静止约束
         # ---------------------------------------------
+
+        # 只有正常且新鲜的 IMU 增量才允许参与静止判断
+
+        stationary_imu_delta = (
+
+            di if mode == "fused" else None
+
+        )
+
+        if self.update_stationary(
+
+            dr,
+
+            dl,
+
+            total - total0,
+
+            imu,
+
+            stationary_imu_delta,
+
+            dt
+
+        ):
+
+            # 保持当前位姿，不继续积分陀螺仪残余漂移
+
+            ds = 0.0
+
+            angle = 0.0
+
+            gain = 0.0
+
+            mode = "stationary"
+
+            # 保留少量过程噪声，不强制清零协方差
+
+            qs = STATIONARY_DISTANCE_NOISE ** 2 * dt
+
+            qa = STATIONARY_YAW_NOISE ** 2 * dt
 
         x, y, yaw = self.pose
 
@@ -850,6 +1001,14 @@ class WheelImuEKF:
             # -----------------------------------------
             # 融合状态
             # -----------------------------------------
+
+            "stationary": self.stationary,
+
+            "stationary_duration_ms": (
+
+                self.stationary_duration_s * 1000
+
+            ),
 
             "imu_used": (
                 self.mode == "fused"

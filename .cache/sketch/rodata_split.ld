@@ -83,6 +83,7 @@ SECTIONS
     .llext.rodata.noreloc : {
         *(.rodata.CSWTCH.20)
         *(.rodata.Zero)
+        *(.rodata._Z10mcuRpcInitv.str1.1)
         *(.rodata._Z20appImuAppendSnapshotRN7arduino6StringE.str1.1)
         *(.rodata._Z22appSpeedPidGetSnapshotv.str1.1)
         *(.rodata._ZL18rpcChassisGetStatev.str1.1)

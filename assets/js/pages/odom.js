@@ -46,6 +46,8 @@ const MODE_LABELS = {
 
     fused: "正常融合",
 
+    stationary: "静止锁定",
+
     wheel_only: "仅轮式里程计",
 
     imu_rejected: "IMU 观测拒绝",
@@ -75,7 +77,13 @@ const state = {
 
     lastFusedSample: null,
 
-    lastTotalDistance: null
+    lastTotalDistance: null,
+
+    lastOriginId: null,
+
+    resetRequestId: null,
+
+    resetPending: false
 
 };
 
@@ -232,6 +240,45 @@ function posePanel(prefix, title, type) {
 
 function createPage() {
 
+    const poseRows = [
+
+        ["x", "X 坐标", "m"],
+
+        ["y", "Y 坐标", "m"],
+
+        ["yaw", "航向角", "°"],
+
+        ["linear", "线速度", "m/s"],
+
+        ["angular", "角速度", "rad/s"],
+
+        ["interval", "更新周期", "ms"]
+
+    ].map(([key, label, unit]) => `
+
+        <tr>
+
+            <td>
+                ${label}
+                <small>${unit}</small>
+            </td>
+
+            <td
+                id="wheel-${key}"
+                class="odom-wheel-value">
+                --
+            </td>
+
+            <td
+                id="fused-${key}"
+                class="odom-fused-value">
+                --
+            </td>
+
+        </tr>
+
+    `).join("");
+
     return `
         <section
             id="page-odom"
@@ -240,12 +287,14 @@ function createPage() {
             hidden
             aria-hidden="true">
 
+            <!-- 页面标题 -->
+
             <div class="page-header">
 
                 <div class="page-header-info">
 
                     <span class="page-eyebrow">
-                        LOCALIZATION / SENSOR FUSION
+                        LOCALIZATION
                     </span>
 
                     <h2 class="page-title">
@@ -253,322 +302,74 @@ function createPage() {
                     </h2>
 
                     <p class="page-description">
-                        双轮编码器与 IMU 航向增量融合。
+                        Wheel Odometry / IMU Fusion
                     </p>
 
                 </div>
 
             </div>
 
+            <!-- 主工作区 -->
+
             <div class="odom-workspace">
 
-                <div class="odom-controls">
+                <!-- 左侧：二维轨迹 -->
 
-                    <!-- 原始轮式里程计 -->
-
-                    ${posePanel(
-                        "wheel",
-                        "轮式里程计",
-                        "wheel"
-                    )}
-
-                    <!-- EKF 融合里程计 -->
-
-                    ${posePanel(
-                        "fused",
-                        "EKF 融合里程计",
-                        "fused"
-                    )}
-
-                    <!-- 编码器累计位移 -->
-
-                    <section class="odom-panel">
-
-                        <h3>编码器与累计里程</h3>
-
-                        <div class="odom-metric-grid">
-
-                            ${metric(
-                                "odom-right",
-                                "M1 右轮累计位移",
-                                "m"
-                            )}
-
-                            ${metric(
-                                "odom-left",
-                                "M2 左轮累计位移",
-                                "m"
-                            )}
-
-                            ${metric(
-                                "odom-distance",
-                                "车体累计路程",
-                                "m"
-                            )}
-
-                            ${metric(
-                                "odom-age",
-                                "网页数据年龄",
-                                "ms"
-                            )}
-
-                        </div>
-
-                    </section>
-
-                    <!-- 航向对比 -->
-
-                    <section class="odom-panel">
-
-                        <h3>航向对比</h3>
-
-                        <div class="odom-metric-grid">
-
-                            ${metric(
-                                "heading-wheel",
-                                "轮式相对航向",
-                                "°"
-                            )}
-
-                            ${metric(
-                                "heading-imu",
-                                "IMU 相对航向",
-                                "°"
-                            )}
-
-                            ${metric(
-                                "heading-fused",
-                                "融合相对航向",
-                                "°"
-                            )}
-
-                            ${metric(
-                                "heading-difference",
-                                "融合与轮式航向差",
-                                "°"
-                            )}
-
-                        </div>
-
-                        <p class="odom-note">
-                            使用首次有效的三组航向数据作为
-                            相对角度比较基准。
-                            角度归一化至 ±180°。
-                        </p>
-
-                    </section>
-
-                    <!-- EKF 状态 -->
-
-                    <section class="odom-panel">
-
-                        <div class="odom-panel-header">
-
-                            <h3>EKF 运行状态</h3>
-
-                            <span
-                                id="ekf-mode"
-                                class="odom-state-label">
-
-                                等待数据
-
-                            </span>
-
-                        </div>
-
-                        <div class="odom-metric-grid">
-
-                            ${metric(
-                                "ekf-gain",
-                                "卡尔曼增益"
-                            )}
-
-                            ${metric(
-                                "ekf-innovation",
-                                "观测残差",
-                                "°"
-                            )}
-
-                            ${metric(
-                                "ekf-samples",
-                                "更新次数"
-                            )}
-
-                            ${metric(
-                                "ekf-imu-used",
-                                "IMU 参与融合"
-                            )}
-
-                            ${metric(
-                                "ekf-interval",
-                                "融合周期",
-                                "ms"
-                            )}
-
-                            ${metric(
-                                "ekf-imu-age",
-                                "IMU 数据年龄",
-                                "ms"
-                            )}
-
-                        </div>
-
-                        <!-- 融合权重 -->
-
-                        <div class="odom-weight-panel">
-
-                            <div class="odom-weight-label">
-
-                                <span>
-                                    轮式权重：
-                                    <strong id="wheel-weight">
-                                        --
-                                    </strong>
-                                </span>
-
-                                <span>
-                                    IMU 权重：
-                                    <strong id="imu-weight">
-                                        --
-                                    </strong>
-                                </span>
-
-                            </div>
-
-                            <div class="odom-weight-track">
-
-                                <div id="wheel-weight-bar"></div>
-
-                                <div id="imu-weight-bar"></div>
-
-                            </div>
-
-                        </div>
-
-                        <p
-                            id="ekf-error"
-                            class="odom-note">
-
-                            等待融合数据
-
-                        </p>
-
-                    </section>
-
-                    <!-- 协方差 -->
-
-                    <section class="odom-panel">
-
-                        <h3>位姿估计不确定性</h3>
-
-                        <div class="odom-metric-grid">
-
-                            ${metric(
-                                "ekf-cov-x",
-                                "X 方差",
-                                "m²"
-                            )}
-
-                            ${metric(
-                                "ekf-cov-y",
-                                "Y 方差",
-                                "m²"
-                            )}
-
-                            ${metric(
-                                "ekf-cov-yaw",
-                                "Yaw 方差",
-                                "rad²"
-                            )}
-
-                            ${metric(
-                                "ekf-yaw-std",
-                                "航向标准差",
-                                "°"
-                            )}
-
-                        </div>
-
-                        <p class="odom-note">
-                            显示 EKF 噪声模型所估计的不确定性，
-                            不是直接测得的定位误差。
-                        </p>
-
-                    </section>
-
-                    <!-- 坐标系 -->
-
-                    <section class="odom-panel">
-
-                        <h3>坐标系</h3>
-
-                        <p class="odom-note">
-                            odom → base_link<br>
-                            X：机器人初始前方<br>
-                            Y：机器人初始左侧<br>
-                            Yaw：逆时针为正
-                        </p>
-
-                    </section>
-
-                </div>
-
-                <!-- 右侧实时轨迹 -->
-
-                <aside class="odom-panel odom-trajectory">
+                <section class="odom-panel odom-trajectory">
 
                     <div class="odom-panel-header">
 
-                        <h3>二维融合轨迹</h3>
+                        <h3>二维运动轨迹</h3>
+
+                        <button
+                            id="odom-reset"
+                            type="button"
+                            class="motor-control-button">
+
+                            重置里程计
+
+                        </button>
 
                         <button
                             id="odom-clear"
                             type="button"
                             class="motor-control-button">
 
-                            清空显示轨迹
+                            清空轨迹
 
                         </button>
 
                     </div>
 
-                    <div class="odom-legend">
-
-                        <span class="odom-legend-wheel">
-                            轮式里程计
-                        </span>
-
-                        <span class="odom-legend-fused">
-                            EKF 融合里程计
-                        </span>
-
-                    </div>
-
                     <div class="odom-track-options">
 
-                        <label>
+                        <label class="odom-legend-wheel">
+
                             <input
                                 id="show-wheel-track"
                                 type="checkbox"
                                 checked>
 
-                            显示轮式轨迹
+                            轮式里程计
+
                         </label>
 
-                        <label>
+                        <label class="odom-legend-fused">
+
                             <input
                                 id="show-fused-track"
                                 type="checkbox"
                                 checked>
 
-                            显示融合轨迹
+                            EKF 融合里程计
+
                         </label>
 
                     </div>
 
                     <canvas
                         id="odom-canvas"
-                        aria-label="原始与融合里程计轨迹">
+                        aria-label="双里程计运动轨迹">
                     </canvas>
 
                     <div class="odom-track-summary">
@@ -592,13 +393,298 @@ function createPage() {
                         class="odom-note">
                     </p>
 
-                    <p class="odom-note">
-                        两条轨迹使用相同坐标系与比例尺。
-                        清空显示轨迹不会重置 MCU、
-                        编码器或 EKF 内部状态。
+                </section>
+
+                <!-- 右侧：实时位姿 -->
+
+                <section class="odom-panel odom-data-panel">
+
+                    <div class="odom-panel-header">
+
+                        <h3>实时位姿</h3>
+
+                        <span class="odom-frame">
+                            odom / base_link
+                        </span>
+
+                    </div>
+
+                    <div class="odom-table-wrapper">
+
+                        <table class="odom-pose-table">
+
+                            <thead>
+
+                                <tr>
+
+                                    <th>参数</th>
+
+                                    <th class="odom-wheel-value">
+
+                                        轮式
+
+                                        <small
+                                            id="wheel-status"
+                                            class="odom-state-label">
+
+                                            等待数据
+
+                                        </small>
+
+                                    </th>
+
+                                    <th class="odom-fused-value">
+
+                                        融合
+
+                                        <small
+                                            id="fused-status"
+                                            class="odom-state-label">
+
+                                            等待数据
+
+                                        </small>
+
+                                    </th>
+
+                                </tr>
+
+                            </thead>
+
+                            <tbody>
+
+                                ${poseRows}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                    <div class="odom-section-divider"></div>
+
+                    <h4>编码器与累计里程</h4>
+
+                    <div class="odom-metric-grid">
+
+                        ${metric(
+                            "odom-right",
+                            "M1 右轮位移",
+                            "m"
+                        )}
+
+                        ${metric(
+                            "odom-left",
+                            "M2 左轮位移",
+                            "m"
+                        )}
+
+                        ${metric(
+                            "odom-distance",
+                            "累计路程",
+                            "m"
+                        )}
+
+                        ${metric(
+                            "odom-age",
+                            "数据年龄",
+                            "ms"
+                        )}
+
+                    </div>
+
+                </section>
+
+                <!-- 下方：EKF 运行状态 -->
+
+                <section class="odom-panel odom-diagnostics">
+
+                    <div class="odom-panel-header">
+
+                        <h3>EKF 运行诊断</h3>
+
+                        <span
+                            id="ekf-mode"
+                            class="odom-state-label">
+
+                            等待数据
+
+                        </span>
+
+                    </div>
+
+                    <div class="odom-diagnostic-grid">
+
+                        ${metric(
+                            "ekf-gain",
+                            "卡尔曼增益"
+                        )}
+
+                        ${metric(
+                            "ekf-innovation",
+                            "观测残差",
+                            "°"
+                        )}
+
+                        ${metric(
+                            "ekf-samples",
+                            "更新次数"
+                        )}
+
+                        ${metric(
+                            "ekf-imu-used",
+                            "IMU 参与融合"
+                        )}
+
+                        ${metric(
+                            "ekf-interval",
+                            "融合周期",
+                            "ms"
+                        )}
+
+                        ${metric(
+                            "ekf-imu-age",
+                            "IMU 数据年龄",
+                            "ms"
+                        )}
+
+                    </div>
+
+                    <div class="odom-weight-panel">
+
+                        <div class="odom-weight-label">
+
+                            <span class="odom-wheel-value">
+
+                                轮式权重
+
+                                <strong id="wheel-weight">
+                                    --
+                                </strong>
+
+                            </span>
+
+                            <span class="odom-fused-value">
+
+                                IMU 权重
+
+                                <strong id="imu-weight">
+                                    --
+                                </strong>
+
+                            </span>
+
+                        </div>
+
+                        <div class="odom-weight-track">
+
+                            <div id="wheel-weight-bar"></div>
+
+                            <div id="imu-weight-bar"></div>
+
+                        </div>
+
+                    </div>
+
+                    <p
+                        id="ekf-error"
+                        class="odom-note">
+
+                        等待融合数据
+
                     </p>
 
-                </aside>
+                </section>
+
+                <!-- 高级诊断：默认折叠 -->
+
+                <details class="odom-panel odom-advanced">
+
+                    <summary>
+                        高级诊断
+                        <small>航向对比 / 协方差</small>
+                    </summary>
+
+                    <div class="odom-advanced-grid">
+
+                        <div>
+
+                            <h4>相对航向</h4>
+
+                            <div class="odom-metric-grid">
+
+                                ${metric(
+                                    "heading-wheel",
+                                    "轮式航向",
+                                    "°"
+                                )}
+
+                                ${metric(
+                                    "heading-imu",
+                                    "IMU 航向",
+                                    "°"
+                                )}
+
+                                ${metric(
+                                    "heading-fused",
+                                    "融合航向",
+                                    "°"
+                                )}
+
+                                ${metric(
+                                    "heading-difference",
+                                    "相对航向差",
+                                    "°"
+                                )}
+
+                            </div>
+
+                        </div>
+
+                        <div>
+
+                            <h4>位姿估计不确定性</h4>
+
+                            <div class="odom-metric-grid">
+
+                                ${metric(
+                                    "ekf-cov-x",
+                                    "X 方差",
+                                    "m²"
+                                )}
+
+                                ${metric(
+                                    "ekf-cov-y",
+                                    "Y 方差",
+                                    "m²"
+                                )}
+
+                                ${metric(
+                                    "ekf-cov-yaw",
+                                    "Yaw 方差",
+                                    "rad²"
+                                )}
+
+                                ${metric(
+                                    "ekf-yaw-std",
+                                    "航向标准差",
+                                    "°"
+                                )}
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <p class="odom-note">
+                        相对航向以首次共同有效的采样为基准。
+                        协方差表示滤波器估计的不确定性。
+                        清空轨迹仅清除网页历史记录，
+                        不改变 MCU 或 EKF 状态。
+                    </p>
+
+                </details>
 
             </div>
 
@@ -689,6 +775,122 @@ function appendPoint(points, odom) {
 // 7. 遥测数据处理
 // =====================================================
 
+
+async function requestOdomReset() {
+
+    if (state.resetPending) {
+
+        return;
+
+    }
+
+    if (!window.confirm(
+
+        "将当前位置和朝向设置为新的里程计原点？" +
+
+        "\\n请确认机器人已经停止且驱动器关闭。"
+
+    )) {
+
+        return;
+
+    }
+
+    const button = query("#odom-reset");
+
+    state.resetPending = true;
+
+    button.disabled = true;
+
+    button.textContent = "重置中...";
+
+    try {
+
+        const response = await fetch(
+
+            "/api/odom/reset",
+
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    confirm: true
+                }),
+
+                signal: AbortSignal.timeout(3000)
+            }
+
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || result.success !== true) {
+
+            throw new Error(
+
+                result.message || "Reset request failed."
+
+            );
+
+        }
+
+        state.resetRequestId = result.request_id;
+
+        const requestId = result.request_id;
+
+        // 只有收到后端实际执行结果，才显示重置成功
+
+        window.setTimeout(() => {
+
+            if (
+                state.resetPending &&
+                state.resetRequestId === requestId
+            ) {
+
+                finishOdomReset();
+
+                window.alert(
+                    "未收到重置确认，请检查当前里程计状态。"
+                );
+
+            }
+
+        }, 3500);
+
+    } catch (error) {
+
+        finishOdomReset();
+
+        window.alert(
+
+            `里程计重置失败：${error.message}`
+
+        );
+
+    }
+
+}
+
+
+function finishOdomReset() {
+
+    state.resetPending = false;
+
+    state.resetRequestId = null;
+
+    const button = query("#odom-reset");
+
+    button.disabled = false;
+
+    button.textContent = "重置里程计";
+
+}
+
+
 function handleTelemetry(event) {
 
     const payload = event?.payload ?? event;
@@ -700,6 +902,58 @@ function handleTelemetry(event) {
     const imu = chassis?.imu;
 
     const fused = chassis?.fused_odom;
+
+    const originId = wheel?.origin_id;
+
+    const resetResult = chassis?.odom_reset;
+
+    if (Number.isInteger(originId)) {
+
+        if (
+            state.lastOriginId !== null &&
+            originId !== state.lastOriginId
+        ) {
+
+            // 不连接不同原点下的运动轨迹
+
+            clearHistory();
+
+            state.lastFusedSample = null;
+
+            state.lastTotalDistance = null;
+
+        }
+
+        state.lastOriginId = originId;
+
+    }
+
+    if (
+        state.resetPending &&
+        state.resetRequestId !== null &&
+        resetResult?.request_id === state.resetRequestId
+    ) {
+
+        if (resetResult.state === "completed") {
+
+            finishOdomReset();
+
+            console.info(
+                "Odometry reset completed:",
+                resetResult.origin_id
+            );
+
+        } else if (resetResult.state === "failed") {
+
+            finishOdomReset();
+
+            window.alert(
+                `重置失败：${resetResult.message}`
+            );
+
+        }
+
+    }
 
     const now = performance.now();
 
@@ -1578,6 +1832,8 @@ function renderEKF(fused, imu) {
 
         fused.mode !== "baseline" &&
 
+        fused.mode !== "stationary" &&
+
         Number.isFinite(gain) &&
 
         gain >= 0 && gain <= 1;
@@ -1669,6 +1925,20 @@ function renderEKF(fused, imu) {
 
         message.textContent =
             "IMU 本次观测异常，已拒绝该观测。";
+
+    } else if (fused?.mode === "stationary") {
+
+        const duration = format(
+
+            fused.stationary_duration_ms / 1000,
+
+            1
+
+        );
+
+        message.textContent =
+
+            `静止航向约束已启用，持续 ${duration} s。`;
 
     } else if (fused?.mode === "wheel_only") {
 
@@ -1956,6 +2226,14 @@ export function initializeOdomPage() {
     // ---------------------------------------------
     // 14.4 绑定页面操作
     // ---------------------------------------------
+
+    query("#odom-reset").addEventListener(
+
+        "click",
+
+        requestOdomReset
+
+    );
 
     query("#odom-clear").addEventListener(
 
